@@ -1,6 +1,6 @@
 {
  "chunk_count": 4235,
- "development": "the changelog's 'Next release - in progress' section is part of this tree",
+ "development": "the changelog's 'After <release> - in progress' section is part of this tree",
  "gaps": {
   "basic_names_without_a_docs_syntax_line": []
  },
@@ -8,31 +8,31 @@
  "kinds": {
   "basic.clause": {
    "chunks": 33,
-   "sha256": "fa8f099a06fa11fca99da1ebbf1386a637d80f5ce67a9ec5f59bcd985883c791"
+   "sha256": "8868ce66c3186af619f4505a257e6f81cb89334fd0f0f2a9443b1c74906e2fd3"
   },
   "basic.function": {
    "chunks": 230,
-   "sha256": "7561a61869db0822fc9f03be5248e56f3be6368b12bd55b9695b723bbe36bcf6"
+   "sha256": "bc2d6efd098c0ab1a9981fadbd59213bcd00bb249d5c893d74c1b3ffbadd6f6c"
   },
   "basic.internal": {
    "chunks": 37,
-   "sha256": "f60ae19ed65ca2c4257a8ce995f6a13f47a7901777d1aa2db823154e91acd725"
+   "sha256": "8a0d5ebe44fc93b85d72dcf71add12f838e7f48af4501183a486fcacb9304c4a"
   },
   "basic.mode": {
    "chunks": 9,
-   "sha256": "760dd34ae92d6e391fe5e03e7c79b3ab92e7fbc3611abfebfbe2eda12583571c"
+   "sha256": "77eef8265c006e0fa0674b96cbebb457649e079caf700eb873b2a7c8c0a76218"
   },
   "basic.option": {
    "chunks": 8,
-   "sha256": "8b6abee2f968efe65fcee001bf4300813be49d55391ee2df96d3c4cd1c9e1b2c"
+   "sha256": "eaeea53f32578befbe4bdae45412a727a09c26663d11cf1bdff9d9ed31fc96c3"
   },
   "basic.restricted": {
    "chunks": 34,
-   "sha256": "920e23c10bed83c62e9c9ea9022fe744be95528e740634a2af71c1db7f20e975"
+   "sha256": "c4cd180a498a62506b226b0d65d270d09a62a2086f82d66884f6d5b192ceea62"
   },
   "basic.statement": {
    "chunks": 203,
-   "sha256": "5b15a6aa04a2e0e6c8bbe96549dd5b344f603cc6c161333c13732029d1d02ac2"
+   "sha256": "e39f092a7600269b314e05bafaac4f32a5ffab91b266cb9dab1e26d84317c5c4"
   },
   "core.digest": {
    "chunks": 5,
@@ -88,11 +88,11 @@
   },
   "sys.param": {
    "chunks": 58,
-   "sha256": "fba8abc7558acc309e6c2fe1e47a1c933725e7a07b5d93cc7fc12178f8f203a8"
+   "sha256": "211962a87e9518d318a5c849f6abd5302e750ba151c6153cd17f1bbc4fb8939a"
   },
   "sys.releases": {
    "chunks": 1,
-   "sha256": "9ecdfaa13500c2363e7d9b6e5c0b03a131e3f6a9d3d089139747527f3a2eb03e"
+   "sha256": "d5a4184f385b77b30e3e9fe0645df8b6840e0e9056a229d0b85eaf58906c923e"
   },
   "sys.syntax": {
    "chunks": 1,
@@ -100,15 +100,15 @@
   },
   "sys.word": {
    "chunks": 47,
-   "sha256": "d04a3b12810c78c286280c933d90f0f6bcd923c7abef35736b3966453347c9ee"
+   "sha256": "cf613ca06f471de0322bfb725e6874627d2ac5d64879e7ec85c72bb9495db658"
   },
   "tcl.keyword": {
    "chunks": 214,
-   "sha256": "de025c28d37a0b9fdb3da3e4f64993425f33eddf5da3b3cbe15841027130fe7b"
+   "sha256": "705b662f1f2b9a97e114c0212f08212568336f458146c770f8a354e3e8808fb3"
   },
   "tcl.verb": {
    "chunks": 210,
-   "sha256": "500078465121300b35bd7c416dd1eb7f4c56166fa95c4942b520bbb11e6089fc"
+   "sha256": "f95a995f5fb0189439d125e5f7cbaba7fc6aa06c901b7572bfc80a1c522553f7"
   },
   "tcl.verb+keyword": {
    "chunks": 4,
@@ -150,21 +150,21 @@
    "words": 569
   },
   "index.json": {
-   "sha256": "84a43428ba4101d66530e09675896dcff02aba7817b7fb88da063198e54d758a"
+   "sha256": "9a2bc686b7c7520d7c712a2862f3d94b8a2f298e52e71a33f32620919e2f85cc"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
-   "sha256": "f72f078d1ee7379e4392f358601f81ac64616096552752ff81bd76adb87b758a",
+   "sha256": "5aafa5867debf8b073c9473bb5bd2908588e17b3624dbf6fadcfb33b40b8b4cd",
    "words": 4463
   },
   "reference/basic-modes.md": {
    "chunks": 17,
-   "sha256": "903d731f4651f6f94646ad4eda5460a9a6e6537dcfa4ef6b507b887477664dd2",
+   "sha256": "9bcc7bc10e3484701823876ce84baa42702079501012a63a03a5a22863c4fd18",
    "words": 564
   },
   "reference/basic-statements.md": {
    "chunks": 270,
-   "sha256": "b60f724497f0921a53500b06f308738f018a32ec8ef21af89458ed1c74384a33",
+   "sha256": "8fb705038ae4d3e7868163c374959c7d56cf70a97fc6a19636c299f4edb8d933",
    "words": 6045
   },
   "reference/dictionaries.md": {
@@ -184,17 +184,17 @@
   },
   "reference/system.md": {
    "chunks": 107,
-   "sha256": "31d76fdbdfef6cfa8b06f64d9c445a2938812097dc5455f0ee014cd69024648a",
-   "words": 3442
+   "sha256": "483f88b0984f5ac0d60fecfe6d740e1786ebf73d62a822c0bb38af3edd11b0ce",
+   "words": 3446
   },
   "reference/tcl-keywords.md": {
    "chunks": 214,
-   "sha256": "98cb202d9dcdbc34212c65f175a5681340baf66ab906ca4e0b722987771a60d3",
+   "sha256": "8f79f4b599beda4713510f2fd7208d913948896076a29d556192329c1d88be71",
    "words": 10204
   },
   "reference/tcl-verbs.md": {
    "chunks": 214,
-   "sha256": "6578fb75d8363994365d6bb89eec6e2aa5f60e99fcf1a33a6568f4027c6f604d",
+   "sha256": "7f112d49e6bddecad85990ae3aa23d91de4c27ba779550e5a1c7543cbb40f149",
    "words": 10235
   },
   "reference/voc.md": {

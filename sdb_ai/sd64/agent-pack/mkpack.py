@@ -23,6 +23,8 @@
 #
 # START-HISTORY:
 # 19 Oct 26 dm  Written (S.69 rows 1 and 1b).
+# 28 Nov 26 dm  The changelog's open section is "After LC2.0-0 - in progress" and its release headers carry the product
+#               letter (LC2.0-0, LS2.0-0): both are read, so 2.0-0's items keep their "since".
 # END-HISTORY
 
 import argparse
@@ -167,14 +169,15 @@ def normalize(data):
 # ----------------------------------------------------------------------------------------------------------- the changelog
 
 def changelog_sections(ctx):
-    """[(section token, [title lines])] in file order: 'next', 'L1.1-3', ... and the upstream 'Version x' sections."""
+    """[(section token, [title lines])] in file order: 'next', 'LC2.0-0', 'L1.1-3', ... and the upstream 'Version x' sections.
+    The open section is headed "After <release> - in progress" (before 2.0-0, "Next release - in progress")."""
     rel = "sdsys/changelog"
     out = []
     cur = None
     in_title = False
     for ln in ctx.lines(rel):
-        m = re.match(r"^(Next release)\b.*", ln)
-        m2 = re.match(r"^(L\d+\.\d+-\d+)\s+-\s", ln)
+        m = re.match(r"^(Next release|After \S+ - in progress)\b.*", ln)
+        m2 = re.match(r"^(L[A-Z]?\d+\.\d+-\d+)\s+-\s", ln)
         m3 = re.match(r"^Version\s+(\S+)", ln)
         if m:
             cur = ("next", [])
@@ -1028,7 +1031,7 @@ def system_chunks(ctx, since, mentions):
     rel = "sdsys/changelog"
     heads = []
     for i, ln in enumerate(ctx.lines(rel), 1):
-        if re.match(r"^(Next release\b|L\d+\.\d+-\d+\s+-\s|Version\s+\S+)", ln):
+        if re.match(r"^(Next release\b|After \S+ - in progress|L[A-Z]?\d+\.\d+-\d+\s+-\s|Version\s+\S+)", ln):
             heads.append((i, ln.strip()))
     body = ["The sections of `sdsys/changelog`, newest first (the first is the tree you are reading; entries inside a section are not listed here):", ""]
     body += ["- %s" % h for _i, h in heads[:12]]
@@ -1264,7 +1267,7 @@ def build(tree, docs, product="SD Core for Linux"):
         k["h"].update(normalize(c.render().encode("utf-8")))
     manifest = {
         "pack_format": PACK_FORMAT, "product": product, "rev_stamp": stamp, "release_record": rec,
-        "development": "the changelog's 'Next release - in progress' section is part of this tree",
+        "development": "the changelog's 'After <release> - in progress' section is part of this tree",
         "generator": "agent-pack/mkpack.py", "regenerate": REGEN,
         "since_rule": "the oldest changelog section whose entry titles name the item; only names that cannot be plain English count; '-' = not found",
         "line_numbers": "src line numbers are locators and may lag; the 8-hex hash of the cited line is the identity",
