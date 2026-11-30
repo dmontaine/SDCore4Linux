@@ -20,15 +20,15 @@
 #   T0-T2   an ordinary account has no tool.ai; the page: four boxes, four named providers (Anthropic, OpenAI, Google, DeepSeek) each with its shipped address and default model, and
 #           Custom not filled in, no key, none checked, the summary says the AI is off; a [?] at the end of the Provider and the Accounts boxes (1 Nov 26: Google and the default models)
 #   T7a-T7d M on a model in use names it in the prompt; a dash goes back to the default and ai.conf loses the setting; naming the default already in use changes nothing
-#   T3-T4   Enter on a provider shows the command and its effect and Cancel runs nothing; Run asks for the provider's NAME, a wrong name runs nothing, the right one checks it
-#           (the check box moves, ai.conf holds it, one audit line)
+#   T3-T4   Enter on a provider shows the command and its effect and Cancel runs nothing; Run alone checks it (no name is typed,
+#           S.314, 29 Nov 26: the check box moves, ai.conf holds it, one audit line)
 #   T5-T7   M: the model (the sentence, the effect, ai.conf); a model name with a character it may not have runs nothing; capitals and a colon get through $tk_runx
 #   T8-T9   K: the terminal goes to the helper's prompt, nothing typed there is shown, the key file is 0600 and holds it, the page shows it set and the summary says the provider
 #           can be used; the key is in no screen, no byte of the terminal's output and no audit line; X removes it
-#   T10-T14 C: the Custom row (a refused address first, then the whole connection and the name typed), selecting Custom moves the check, deselecting turns the AI off, D is
+#   T10-T14 C: the Custom row (a refused address first, then the whole connection and Run), selecting Custom moves the check, deselecting turns the AI off, D is
 #           refused by the helper while Custom is in use and works after
-#   T15-T16 L: a limit (and a name that is none); A: the file of certificate authorities, with the word ca typed
-#   T17-T19 Accounts: only USER accounts, their gates read from the scratch group file; Enter asks for the name before turning a gate ON and runs modify.account; OFF needs none;
+#   T15-T16 L: a limit (and a name that is none); A: the file of certificate authorities, then Run
+#   T17-T19 Accounts: only USER accounts, their gates read from the scratch group file; Enter shows the box and Run runs modify.account, ON and OFF alike;
 #           the Provider keys are refused in this box
 #   T30-T38 (S.160, 7 Nov 26; --only=context runs them alone) T, the standing text: the box shows the shipped default, Esc changes nothing, Save shows a Run / Cancel box and Cancel
 #           writes nothing, Run keeps the edited text in the helper's file with one audit line, a text naming gpl.bp is refused by set.ai, the ai verb's preview shows nothing of
@@ -80,9 +80,14 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_ai, new text, the row ids that must fail and no others)
-    "no-confirm": ("   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then\n      if use.x then", "   res = 'run'\n   if res = 'run' then\n      if use.x then", ["T3", "T4", "T18"]),
-    "no-typed-provider": ("      sent = 'set.ai provider ' : p\n      typed = p\n", "      sent = 'set.ai provider ' : p\n      typed = ''\n", ["T4"]),
-    "no-typed-gate": ("      typed = an.name\n      lpid = sel", "      typed = ''\n      lpid = sel", ["T18"]),
+    "no-confirm": ("   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then\n      if use.x then", "   res = 'run'\n   if res = 'run' then\n      if use.x then", ["T3", "T4", "T18"]),
+    # 29 Nov 26 (S.314): no name is typed after Run.  These two bring a name step back the way a person would meet it: Run alone runs nothing
+    "provider-name-back": ("press C first (the helper refuses it until then).'\n   end\n   el<-1> = 'It takes effect at once.'\n   use.x = 1\n   gosub confirm.and.run\n",
+                           "press C first (the helper refuses it until then).'\n   end\n   el<-1> = 'It takes effect at once.'\n   use.x = 1\n   call $tk_confirm(sent, el, '', res, cmsg)\n   msg = sysmsg(11821)\n",
+                           ["T4"]),
+    "gate-name-back": ("the helper looks at the group each time.\"\n   use.x = 0\n   gosub confirm.and.run\n",
+                       "the helper looks at the group each time.\"\n   use.x = 0\n   if on.now then\n      gosub confirm.and.run\n   end else\n      call $tk_confirm(sent, el, '', res, cmsg)\n      msg = sysmsg(11821)\n   end\n",
+                       ["T18"]),
 }
 MUTANT_SECTIONS = ("provider", "accounts")
 
@@ -222,17 +227,11 @@ def provider_section():
     h.key("esc", idle=1.0)
     arow("T3b", "Esc is Cancel: nothing was run (the status line says so), ai.conf holds no provider, no audit line", "nothing was run" in st(h) and not any(l.startswith("provider=") and l != "provider=" for l in conf())
          and "set.ai" not in (fg.audit_new(a0) or ""), repr((st(h), conf())))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step.  T4a (Run asks for the provider's name) and T4b (a wrong name runs nothing) went with the name
     h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    T = h.text()
-    arow("T4a", "Run asks for the provider's NAME to be typed", "anthropic" in T and re.search(r"[Tt]ype", T) is not None, T[-400:])
-    h.typed("nope\r", idle=1.5)
-    arow("T4b", "a name that is not the provider's runs nothing", not any(l.startswith("provider=") and l != "provider=" for l in conf()) and h.line(3)[3:6] == "[ ]", repr((conf(), h.line(3)[3:20])))
-    h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("anthropic\r", idle=2.0)
+    h.typed("r", idle=2.0)
     new = fg.audit_new(a0) or ""
-    arow("T4c", "the right name runs it: Anthropic is checked, ai.conf holds provider=anthropic, the audit trail has one 'set.ai provider=anthropic', and the page says what the verb said",
+    arow("T4c", "Run, and nothing asks for a name: Anthropic is checked, ai.conf holds provider=anthropic, the audit trail has one 'set.ai provider=anthropic', and the page says what the verb said",
          h.line(3)[3:6] == "[x]" and "provider=anthropic" in conf() and len(re.findall(r"set\.ai provider=anthropic$", new, re.M)) == 1 and "The AI provider for every account is now anthropic" in st(h),
          repr((h.line(3)[3:20], conf(), new[-200:], st(h))))
     arow("T4d", "the summary says what is missing: only the key (the model is the default)", ("In use: Anthropic, model " + STATE["defaults"][0] + " (default), key not set.  It cannot be used until the key is set") in h.line(9), repr(h.line(9)[3:140]))
@@ -247,8 +246,7 @@ def provider_section():
     # the list of models is a real request to the fake provider, whose certificate only the test CA vouches for: set it first with the page's own A (T16 does it again later)
     h.typed("a", idle=1.0)
     h.typed(STATE["ca"] + "\r", idle=1.5)
-    h.typed("r", idle=1.2)
-    h.typed("ca\r", idle=2.0)
+    h.typed("r", idle=2.0)                     # Run, the one step (S.314: the word ca is no longer typed)
     if ("ca-file=" + STATE["ca"]) not in conf():
         bail("the test CA could not be set with A, so the list of models cannot be fetched: %r" % (conf(),))
     hdir = os.path.join(sh.SYS, "$aikey")
@@ -358,15 +356,13 @@ def provider_section():
     arow("T11a", "the whole sentence is shown before it runs: set.ai custom MyLLM <url> openai bearer - max_tokens, and the effect names the host",
          ("set.ai custom MyLLM " + url + " openai bearer - max_tokens") in re.sub(r"\s+", " ", T) or ("set.ai custom MyLLM" in T and "openai bearer - max_tokens" in T), T[-900:])
     a3 = fg.audit_off()
-    h.typed("r", idle=1.2)
-    h.typed("custom\r", idle=2.0)
+    h.typed("r", idle=2.0)
     new = fg.audit_new(a3) or ""
-    arow("T11b", "with the word custom typed it runs: the row shows MyLLM and the address, ai.conf holds the connection, the audit line has the host and not the address",
+    arow("T11b", "Run runs it, and nothing asks for the word custom (S.314): the row shows MyLLM and the address, ai.conf holds the connection, the audit line has the host and not the address",
          "MyLLM" in h.line(7) and ("custom.url=" + url) in conf() and re.search(r"set\.ai custom name=MyLLM host=127\.0\.0\.1:%d$" % STATE["port"], new, re.M) is not None and "/v1/chat/completions" not in new,
          repr((h.line(7)[3:110], new[-200:])))
     h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("custom\r", idle=2.0)
+    h.typed("r", idle=2.0)
     marks = [h.line(r)[3:6] for r in range(3, 8)]
     arow("T12", "selecting Custom moves the check box: exactly one [x], on the Custom row, and ai.conf says provider=custom", marks == ["[ ]", "[ ]", "[ ]", "[ ]", "[x]"] and "provider=custom" in conf(), repr((marks, conf())))
     h.typed("d", idle=1.0)
@@ -394,9 +390,8 @@ def provider_section():
     arow("T15c", "Run: ai.conf holds limit.requests-hour=77 and the Limits line shows it", "limit.requests-hour=77" in conf() and "requests-hour 77" in h.text(), repr((conf(), st(h))))
     h.typed("a", idle=1.0)
     h.typed(STATE["ca"] + "\r", idle=1.5)
-    h.typed("r", idle=1.2)
-    h.typed("ca\r", idle=2.0)
-    arow("T16", "A: a certificate file needs the word ca typed; then ai.conf holds ca-file and the page shows it", ("ca-file=" + STATE["ca"]) in conf() and ("Certificate authorities: " + STATE["ca"]) in h.text(), repr((conf(), st(h))))
+    h.typed("r", idle=2.0)
+    arow("T16", "A: a certificate file, then Run (no word typed, S.314): ai.conf holds ca-file and the page shows it", ("ca-file=" + STATE["ca"]) in conf() and ("Certificate authorities: " + STATE["ca"]) in h.text(), repr((conf(), st(h))))
     h.key("ctrl-q", idle=1.5)
     h.end()
 
@@ -418,14 +413,10 @@ def accounts_section():
     h.key("enter", idle=1.4)
     T = h.text()
     arow("T18a", "Enter on zzai1 shows modify.account zzai1 ai-on and the effect", "modify.account zzai1 ai-on" in T and "will be able to" in T, T[-800:])
-    h.typed("r", idle=1.2)
-    h.typed("nope\r", idle=1.6)
-    arow("T18b", "a wrong name runs nothing: the scratch group file is unchanged and the row is off", ME not in fg.read_group().get("sdaiusers", []) and "off" in h.line(26)[3:], repr((fg.read_group().get("sdaiusers"), h.line(26)[3:80])))
-    h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("zzai1\r", idle=2.5)
+    # S.314: T18b (a wrong name runs nothing) went with the name step; Run in T18a's box runs it
+    h.typed("r", idle=2.5)
     new = fg.audit_new(a0) or ""
-    arow("T18", "the name typed: the gate is ON in the scratch group file, the row says ON, the summary counts one, the audit trail has 'modify.account ai-on account=zzai1'",
+    arow("T18", "Run, and nothing asks for a name: the gate is ON in the scratch group file, the row says ON, the summary counts one, the audit trail has 'modify.account ai-on account=zzai1'",
          ME in fg.read_group().get("sdaiusers", []) and re.search(r"zzai1\s+%s\s+ON$" % re.escape(ME), cell(h, 26)) is not None and cell(h, 31).startswith("3 accounts of persons; 1 may use the AI.")
          and re.search(r"modify\.account ai-on account=zzai1$", new, re.M) is not None, repr((fg.read_group().get("sdaiusers"), cell(h, 26), new[-200:])))
     if MUTANT_ONLY_ACCOUNTS:
@@ -434,7 +425,7 @@ def accounts_section():
         return
     h.key("enter", idle=1.2)
     T = h.text()
-    arow("T19a", "Enter again shows ai-off, and no name is asked for turning a gate OFF", "modify.account zzai1 ai-off" in T and "no longer be able" in T, T[-600:])
+    arow("T19a", "Enter again shows ai-off", "modify.account zzai1 ai-off" in T and "no longer be able" in T, T[-600:])
     h.typed("r", idle=2.5)
     arow("T19b", "Run: the gate is off in the scratch group file and the row says off", ME not in fg.read_group().get("sdaiusers", []) and "off" in h.line(26)[3:], repr((fg.read_group().get("sdaiusers"), h.line(26)[3:80])))
     h.typed("s", idle=0.9)

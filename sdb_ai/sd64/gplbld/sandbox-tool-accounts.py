@@ -13,8 +13,8 @@
 #
 # WHAT A SANDBOX CANNOT DO.  Creating and deleting an account make and remove Linux users and groups (sd-elevate, root), and a person is added to a group the same way, so no row
 # here shows an account created, deleted or a person added: those are the witness on a real install (the Debian 13 Clone VM).  What the rows do show: the page lists the register as the
-# disk has it; every guard refuses before a box; every box is what the page says it is and Cancel runs nothing; the sentence the page builds is the one the verb receives; the typed-name
-# box for a delete wants the account's own name and a wrong word runs nothing; the real suspend and unsuspend change the register's field and the audit trail.
+# disk has it; every guard refuses before a box; every box is what the page says it is and Cancel runs nothing; the sentence the page builds is the one the verb receives; a delete
+# asks for no name (S.314); the real suspend and unsuspend change the register's field and the audit trail.
 #
 #   AA0  an ordinary account has no tool.accounts; a VOC entry that points at the program gets the page's own refusal
 #   AA1  the page opens: one audit line; the counts, the order, the kind, the state and the gates that are on of every account are the register's (a Python reader of the records)
@@ -23,7 +23,7 @@
 #   AA4  S: the box shows the sentence, Esc runs nothing, Run changes the register's field 5 on the disk and the audit trail, and the page shows it; S again lifts it
 #   AA5  A and R: refused on an account that is not a group account; a bad user name is refused; a good one shows 'modify.account <group> add|delete <user>' and Esc runs nothing
 #   AA6  C: a bad kind, a bad name, a name that exists and a bad door or path are refused in words; each kind shows its own sentence in a box and Esc makes nothing
-#   AA7  X: the sentence (with remove.home when asked), the typed-name box, a wrong word runs nothing and the account is still registered
+#   AA7  X: a user account's dialog (the home-directory choice, no name to type), any other account's plain Run / Cancel box; Esc runs nothing and the account is still registered
 #   AA8  the mouse, F1, a small window, an input that ends
 # NOT HELD: an account made or removed, a person added to a group, the terminal handed to a verb (the VM), the help text itself (sandbox-docs.py).
 import getpass
@@ -74,7 +74,8 @@ MUTANTS = {
     # name: (old text of the sandbox's tool_accounts, new text, the row ids that must fail and no others, the last section run)
     "suspend-wrong-word": ("      sent = 'modify.account ' : anm<ci> : ' unsuspended'\n", "      sent = 'modify.account ' : anm<ci> : ' suspended'\n", ["AA4"], "AA4"),
     "person-any-kind": ("   if akind<ci> # 'GROUP' then\n      msg = anm<ci> : ' is not a group account", "   if 0 then\n      msg = anm<ci> : ' is not a group account", ["AA5"], "AA5"),
-    "delete-untyped": ("      if trim(fv<1>) = anm<ci> then exit\n", "      if 0 then exit\n      call $tk_form('close', ctx, '', '', '')\n      msg = 'mutant ran'\n      return\n", ["AA7"], "AA7"),
+    # S.314 (29 Nov 26): the name entry is gone from X's dialog; this mutant brings it back, and AA7a must see it
+    "delete-name-back": ("      spec<-1> = 'home' : @vm : 'Home directory'", "      spec<-1> = 'name' : @vm : 'Type its name' : @vm : 34 : @vm : 32\n      spec<-1> = 'home' : @vm : 'Home directory'", ["AA7"], "AA7"),     # stale-ok (S.314: the old text must be gone)
 }
 
 GATE_ORDER = ["sh", "os", "sd", "voc", "bp", "dict", "net", "shared-read", "shared-write"]
@@ -450,25 +451,23 @@ def section_aa7(p):
     say("\n--- AA7: delete")
     a0 = len(audit_lines())
     before = register_ids()
-    # S.244 (4), the owner: "type x, get a prompt for the name and click run" - one dialog, no box, no terminal.  THE DELETE ITSELF IS NOT RUN HERE: a sandbox
-    # cannot remove a Linux user or group, and every row below stops short of a name typed right (the sentence is held by test-toolaccounts-units.py AC9)
+    # S.244 (4), the owner: "type x, get a prompt for the name and click run"; S.314 (29 Nov 26), the owner: "drop the typed names" - no name is typed: a user
+    # account's dialog holds only the home-directory choice and Run, any other account the plain Run / Cancel box.  THE DELETE ITSELF IS NOT RUN HERE: a sandbox
+    # cannot remove a Linux user or group, so no row presses Run (the sentence is held by test-toolaccounts-units.py AC9).  The old AA7b ("a wrong name runs
+    # nothing") has no case left: there is no name to get wrong, and AA7a and AA7d show that nothing asks for one.
     p.to("zzaa")
     p.key("x", 1.2)
     T = norm(p.text())
-    arow("AA7a", "X on a user account opens ONE dialog: 'Delete the account zzaa', the name to type, the home directory a choice [KEEP | remove], and the note that there is no taking it back; no confirm box",
-         "Delete the account zzaa" in T and "Type its name" in T and "[KEEP remove]" in T and "taking this back" in T and "Run this command?" not in T, T[-500:])     # norm() takes the bars out; the note wraps over the form's rows
-    p.h.typed("nope\r", idle=1.5)
-    T = norm(p.text())
-    arow("AA7b", "a wrong name runs nothing: the dialog stays and says what was typed is not zzaa, zzaa is still registered, no delete.account line in the audit trail",
-         "what was typed is not zzaa" in T and "Delete the account zzaa" in T and "zzaa" in register_ids() and not [ln for ln in audit_lines()[a0:] if "delete.account" in ln], T[-400:])
-    p.h.typed("ZZAA", idle=0.3)
+    arow("AA7a", "X on a user account opens ONE dialog: 'Delete the account zzaa', the home directory a choice [KEEP | remove], and the note that there is no taking it back; no name to type, no confirm box",
+         "Delete the account zzaa" in T and "Type its name" not in T and "[KEEP remove]" in T and "taking this back" in T and "Run this command?" not in T, T[-500:])     # norm() takes the bars out; the note wraps over the form's rows  stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.0)
     arow("AA7c", "Esc leaves the dialog with nothing run: the status line says so, zzaa is still registered, and the page is still the page",
          "nothing was run" in st(p) and "zzaa" in register_ids() and "The account under the cursor" in p.text(), st(p))
     p.to("zzgrp")
     p.key("x", 1.2)
     T = norm(p.text())
-    arow("AA7d", "X on the group account: the same dialog with no home directory choice", "Delete the account zzgrp" in T and "Type its name" in T and "Home directory" not in T and "[KEEP remove]" not in T, T[-400:])
+    arow("AA7d", "X on the group account: the plain Run / Cancel box with 'delete.account zzgrp no.query', no dialog, no home directory choice, no name to type",
+         box_open(p) and "Run this command?" in T and "delete.account zzgrp no.query" in T and "Delete the account zzgrp" not in T and "Type its name" not in T and "Home directory" not in T, T[-400:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.0)
     arow("AA7e", "no account was removed", register_ids() == before, repr(register_ids()))
 

@@ -25,8 +25,8 @@
 #   G1       the boxes, the sixteen column headings, the five rows with their kind and cells, the counts line
 #   G2       the cell under the cursor is described; the arrows move it; ssh and api say they are one setting; a group account's route cells are dashes; sockets are planned
 #   G3-G4    Enter queues the opposite state (a star), again takes it back; nothing is run or audited; R with nothing queued says so
-#   G5       a gate that is off as delivered: the command and its effect, the tighter-choice sentence, Esc runs nothing, a wrong name runs nothing, the name runs it, the register says yes
-#   G6       turning it OFF needs no name
+#   G5       a gate that is off as delivered: the command and its effect, the tighter-choice sentence, Esc runs nothing, Run runs it with no name asked (S.314, 29 Nov 26), the register says yes
+#   G6       turning it OFF
 #   G7       several cells of one account are ONE command, in the table's order, and the verb's closing line is shown; G7h / G7i (9 Nov 26, S.186): a held R (six
 #            at once) opens the box and does not answer it, and Esc leaves the queue and the register as they were
 #   G8       ssh and api: one word for the pair (ssh, api, both, none), the scratch group file is the evidence
@@ -36,10 +36,10 @@
 #   G13      who can reach the operating system; the live sessions of the account under the cursor
 #   G14-G16  the mouse; F1; F5 reads the machine again and keeps the queue; the null case (no account)
 #   G17      sh and os for a group account are refused in words; a window under 140 by 43 gets no page
-#   G21      (15 Nov 26, S.242 stage 6, section xfer) the file transfer gate: ACC$XFER read from the register, xfer-on asks for the account's name, xfer-off does not, a group account is refused
+#   G21      (15 Nov 26, S.242 stage 6, section xfer) the file transfer gate: ACC$XFER read from the register, xfer-on and xfer-off each run on Run alone, a group account is refused
 #   G19      (2 Nov 26, S.88 P10, section leave) Ctrl-Q with nothing queued leaves at once; with a change queued it asks in $tk_confirm's box (Run the changes, Leave without them,
 #            Cancel): Enter is Cancel, File > Quit asks too, Esc on the page opens the bar and does not leave, Leave without them runs nothing, Run the changes goes through R's own
-#            box (Esc there keeps the page and the queue; Run and the name run it, and the page closes).  Whether the page has gone is judged by DISPLAY at the TCL prompt.
+#            box (Esc there keeps the page and the queue; Run runs it, and the page closes).  Whether the page has gone is judged by DISPLAY at the TCL prompt.
 # NOT HELD: the installer, the real systemd, sudo and the real /etc/group (the route and files groups change through the stand-in), the help text itself (test-help-units.py).
 import getpass
 import importlib.util
@@ -86,7 +86,9 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_gates, new text, the row ids that must fail and no others)
-    "no-typed-name": ("      typed = anm<av>\n   end\n   el<-1> = 'A running session", "      typed = ''\n   end\n   el<-1> = 'A running session", ["G5"]),
+    # S.314 (29 Nov 26): no name is typed after Run.  This mutant brings a name step back the way a person would meet it, for a gate beyond SD: Run alone runs nothing
+    "beyond-name-back": ("   gosub make.sentence\n   call $tk_confirm(sent, el, '', res, cmsg)\n",
+                         "   gosub make.sentence\n   call $tk_confirm(sent, el, '', res, cmsg)\n   if beyond and res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n", ["G5"]),
     "route-both-wrong": ("         case fin<rs> = 1 and fin<ra> = 1\n            rword = 'both'", "         case fin<rs> = 1 and fin<ra> = 1\n            rword = 'ssh'", ["G8"]),   # rword since the rw/RW clash fix (2 Nov 26 review: rw was found 0 times)
     "tighten-queues-on": ("         aq<av, k> = 0\n         n.q += 1", "         aq<av, k> = 1\n         n.q += 1", ["G10"]),
     "needs-not-checked": ("      if fin<fw> = 1 and fin<fi> # 1 then bad =", "      if @false then bad =", ["G9"]),
@@ -436,22 +438,18 @@ def section_run_on(p):
     p.key("enter")
     p.typed("r", idle=1.5)
     T = p.text()
-    arow("G5a", "R shows the command, the effect, the delivered-off and tighter-choice sentences, and asks for the name", "modify.account %s sh-on" % ME in T and "A gate that is off as delivered is being turned ON." in T
-         and "Leaving it off is the tighter choice" in T and "so the account name has to be typed" in T, T[-900:])
+    arow("G5a", "R shows the command, the effect, the delivered-off, tighter-choice and beyond-SD sentences, and asks for no name (S.314)", "modify.account %s sh-on" % ME in T and "A gate that is off as delivered is being turned ON." in T
+         and "Leaving it off is the tighter choice" in T and "A gate that reaches beyond SD is being turned ON." in T and "so the account name has to be typed" not in T, T[-900:])     # stale-ok (S.314: the old text must be gone)
     a0 = fg.audit_off()
     snap = snapshot()
     p.key("esc", idle=1.2)
     arow("G5b", "Esc is Cancel: nothing was run (the status line says so), the register field is still no, the queue is still there", "nothing was run" in st(p.h) and field(ME, 7) == "no" and snapshot() == snap
          and p.cell(ME, "sh") == "ON*", repr((st(p.h), field(ME, 7), p.cell(ME, "sh"))))
-    p.typed("r", idle=1.3)                         # R opens the box again; r in the box is Run, which asks for the name
-    p.typed("r", idle=1.3)
-    p.typed("nope\r", idle=1.6)
-    arow("G5c", "a name that is not the account's runs nothing", field(ME, 7) == "no" and snapshot() == snap and (fg.audit_new(a0) or "") == "", repr((field(ME, 7), fg.audit_new(a0))))
-    p.typed("r", idle=1.3)
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=2.5)
+    # G5c (a name that is not the account's runs nothing) went with the name step (S.314, 29 Nov 26): there is no name to get wrong; G5 shows Run running at once
+    p.typed("r", idle=1.3)                         # R opens the box again; r in the box is Run, the one step
+    p.typed("r", idle=2.5)
     new = fg.audit_new(a0) or ""
-    arow("G5", "the account's name typed: the register field 7 says yes (read from the disk), the cell says ON with no star, the audit trail has the verb's line, and the page shows the verb's words",
+    arow("G5", "Run, and nothing asks for a name: the register field 7 says yes (read from the disk), the cell says ON with no star, the audit trail has the verb's line, and the page shows the verb's words",
          field(ME, 7) == "yes" and p.cell(ME, "sh") == "ON" and re.search(r"modify\.account sh-on account=%s$" % re.escape(ME), new, re.M) is not None and p.counts()[1].startswith("Nothing queued"),
          repr((field(ME, 7), p.cell(ME, "sh"), new[-200:], st(p.h))))
     if STOP_AFTER_G5:                            # the mutant mode: the rows after this one depend on what this one did
@@ -461,7 +459,7 @@ def section_run_on(p):
     p.key("enter")
     p.typed("r", idle=1.5)
     T = p.text()
-    arow("G6a", "the OFF box shows modify.account NAME sh-off, says what it will still do, and asks for no name", "modify.account %s sh-off" % ME in T and "it will still be able to" in T and "so the account name has to be typed" not in T, T[-700:])
+    arow("G6a", "the OFF box shows modify.account NAME sh-off, says what it will still do, and asks for no name", "modify.account %s sh-off" % ME in T and "it will still be able to" in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", idle=2.5)
     new = fg.audit_new(a1) or ""
     arow("G6", "Run: the register field is no again and the audit trail has the verb's line", field(ME, 7) == "no" and p.cell(ME, "sh") == "off" and re.search(r"modify\.account sh-off account=%s$" % re.escape(ME), new, re.M) is not None,
@@ -487,7 +485,7 @@ def section_several(p):
     # and the box's Run letter; before $tk_confirm threw away the keys typed ahead, the second r chose Run and the name question was up.
     p.typed("rrrrrr", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G7h", "a held R (six at once) opens the Run/Cancel box showing the command, and no more: not the name question, nothing written",
+    arow("G7h", "a held R (six at once) opens the Run/Cancel box showing the command, and no more: the box is not answered (since S.314 Run is the one step, so a second r taken as Run would write), nothing written",
          "modify.account %s sh-on os-on voc-on" % ME in T and ("Type %s to run it" % ME) not in T and field(ME, 7) == "no", repr((T[-500:], field(ME, 7))))
     p.key("esc")
     arow("G7i", "Esc cancels: the queue is still there (3 changes) and the register is unchanged",
@@ -495,8 +493,7 @@ def section_several(p):
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
     arow("G7b", "ONE command with the words in the table's order: modify.account NAME sh-on os-on voc-on", "modify.account %s sh-on os-on voc-on" % ME in T, T[-800:])
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.0)
+    p.typed("r", idle=3.0)                         # Run, the one step (S.314: no name is typed after it)
     new = fg.audit_new(a0) or ""
     arow("G7", "the register says yes in the three fields (7, 8, 10) and no in 9, 11, 12; one audit line for each word; the verb's closing line is on the status line",
          [field(ME, n) for n in (7, 8, 10, 9, 11, 12)] == ["yes", "yes", "yes", "no", "no", "no"]
@@ -511,8 +508,7 @@ def section_route(p):
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
     arow("G8a", "ssh ON alone: the word sent is ssh, and the page says ssh and api are one setting", "modify.account %s ssh" % ME in T and "the word sent is ssh, which gives ssh ON and api off" in T, T[-700:])
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.0)
+    p.typed("r", idle=3.0)                         # Run, the one step (S.314)
     gr = groups()
     arow("G8b", "the scratch group file has the person in sdssh and not in sdapi; the helper was called once (addgroup sdssh); the cell says ON", ME in gr.get("sdssh", []) and ME not in gr.get("sdapi", [])
          and len(calls()) == c0 + 1 and calls()[-1].split()[:1] == ["addgroup"] and p.cell(ME, "ssh") == "ON", repr((gr.get("sdssh"), gr.get("sdapi"), calls()[c0:])))
@@ -521,15 +517,14 @@ def section_route(p):
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
     arow("G8c", "api ON while ssh is ON: the word is both", "modify.account %s both" % ME in T and "the word sent is both, which gives ssh ON and api ON" in T, T[-700:])
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.0)
+    p.typed("r", idle=3.0)
     gr = groups()
     arow("G8d", "both groups hold the person", ME in gr.get("sdssh", []) and ME in gr.get("sdapi", []) and p.cell(ME, "api") == "ON" and p.cell(ME, "ssh") == "ON", repr((gr.get("sdssh"), gr.get("sdapi"))))
     p.to(ME, "ssh")
     p.key("enter")
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G8e", "ssh OFF while api is ON: the word is api (the one word that gives the pair), and no name is asked for", "modify.account %s api" % ME in T and "the word sent is api, which gives ssh off and api ON" in T and "so the account name has to be typed" not in T, T[-700:])
+    arow("G8e", "ssh OFF while api is ON: the word is api (the one word that gives the pair), and no name is asked for", "modify.account %s api" % ME in T and "the word sent is api, which gives ssh off and api ON" in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", idle=3.0)
     gr = groups()
     arow("G8f", "the person is out of sdssh and still in sdapi", ME not in gr.get("sdssh", []) and ME in gr.get("sdapi", []) and p.cell(ME, "ssh") == "off" and p.cell(ME, "api") == "ON", repr((gr.get("sdssh"), gr.get("sdapi"))))
@@ -539,8 +534,7 @@ def section_route(p):
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
     arow("G8g", "ssh ON and api OFF in one queue: the word is ssh", "modify.account %s ssh" % ME in T and "which gives ssh ON and api off" in T, T[-700:])
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.0)
+    p.typed("r", idle=3.0)
     p.to(ME, "ssh")
     p.key("enter")
     p.typed("r", idle=1.3)
@@ -569,9 +563,9 @@ def section_needs(p):
     p.key("enter")
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G9c", "files ON and files-write ON together: one command, files-on then files-write-on, and the name is asked for", "modify.account %s files-on files-write-on" % ME in T and "so the account name has to be typed" in T, T[-700:])
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.5)
+    arow("G9c", "files ON and files-write ON together: one command, files-on then files-write-on; the box says it reaches beyond SD and asks for no name (S.314)",
+         "modify.account %s files-on files-write-on" % ME in T and "A gate that reaches beyond SD is being turned ON." in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
+    p.typed("r", idle=3.5)
     gr = groups()
     arow("G9", "both groups hold the person (the scratch file), the cells say ON, the helper added both", ME in gr.get("sdfiles", []) and ME in gr.get("sdfileswrite", []) and p.cell(ME, "files") == "ON" and p.cell(ME, "files-write") == "ON"
          and len(calls()) >= c0 + 2, repr((gr.get("sdfiles"), gr.get("sdfileswrite"), calls()[c0:])))
@@ -614,7 +608,7 @@ def section_tighten(p):
     a0 = fg.audit_off()
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G10c", "R shows ONE command with only OFF words, in the table's order, and asks for no name", "modify.account %s sh-off os-off sd-off voc-off net-off" % ME in T and "so the account name has to be typed" not in T, T[-700:])
+    arow("G10c", "R shows ONE command with only OFF words, in the table's order, and asks for no name", "modify.account %s sh-off os-off sd-off voc-off net-off" % ME in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", idle=3.0)
     new = fg.audit_new(a0) or ""
     arow("G10", "the register says no in fields 7, 8, 9, 10 and 15 and shared-read is untouched (blank); one audit line for each word", [field(ME, n) for n in (7, 8, 9, 10, 15)] == ["no"] * 5 and field(ME, 13) == ""
@@ -731,7 +725,7 @@ def section_home(p):
     p.typed("r", idle=1.5)
     T = p.text()
     arow("G20c", "R shows modify.account NAME %s and asks for no name (where a person starts reaches nothing beyond SD)" % first_word,
-         "modify.account %s %s" % (ME, first_word) in T and "so the account name has to be typed" not in T, T[-600:])
+         "modify.account %s %s" % (ME, first_word) in T and "so the account name has to be typed" not in T, T[-600:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", idle=2.5)
     new = fg.audit_new(a1) or ""
     arow("G20d", "Run: the register's start field is %s, the cell %s, and the audit trail has the verb's line" % (first_field, first_cell),
@@ -749,7 +743,7 @@ def section_home(p):
 
 def section_xfer(p):
     """15 Nov 26 S.242 stage 6: the file transfer gate (xfer), register field 22 (ACC$XFER), the one gate no kernel key holds (the transfer server reads the register at each
-    connection): read from the register, switched with modify.account's xfer-on / xfer-off, a USER account's only, and it reaches beyond SD so ON asks for the account's name."""
+    connection): read from the register, switched with modify.account's xfer-on / xfer-off, a USER account's only, and it reaches beyond SD (the box says so; since S.314 no name is typed)."""
     say("\n--- G21: the file transfer gate (xfer-on / xfer-off), register field 22")
     p.to(ME, "xfer")
     T = re.sub(r"\s+", " ", " ".join(p.boxb()))
@@ -761,21 +755,20 @@ def section_xfer(p):
     p.key("enter")
     p.typed("r", idle=1.5)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G21b", "R shows modify.account NAME xfer-on, says it is off as delivered, and asks for the name (it reaches beyond SD)",
-         "modify.account %s xfer-on" % ME in T and "A gate that is off as delivered is being turned ON." in T and "so the account name has to be typed" in T, T[-700:])
+    arow("G21b", "R shows modify.account NAME xfer-on, says it is off as delivered and reaches beyond SD, and asks for no name (S.314)",
+         "modify.account %s xfer-on" % ME in T and "A gate that is off as delivered is being turned ON." in T and "A gate that reaches beyond SD is being turned ON." in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", idle=1.2)
     arow("G21c", "Esc is Cancel: nothing ran, field 22 is as it was, the queue is still there (the cell shows the state it would have, ON*)", field(ME, 22) == "" and snapshot() == snap and p.cell(ME, "xfer") == "ON*", repr((field(ME, 22), p.cell(ME, "xfer"))))
     p.typed("r", idle=1.3)
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=2.5)
+    p.typed("r", idle=2.5)
     new = fg.audit_new(a0) or ""
-    arow("G21d", "the name typed: field 22 says yes (read from the disk), the cell says ON, the audit trail has the verb's line",
+    arow("G21d", "R and Run, and nothing asks for a name: field 22 says yes (read from the disk), the cell says ON, the audit trail has the verb's line",
          field(ME, 22) == "yes" and p.cell(ME, "xfer") == "ON" and re.search(r"modify\.account xfer-on account=%s$" % re.escape(ME), new, re.M) is not None, repr((field(ME, 22), p.cell(ME, "xfer"), new[-200:])))
     a1 = fg.audit_off()
     p.key("enter")
     p.typed("r", idle=1.5)
     T = re.sub(r"\s+", " ", p.text())
-    arow("G21e", "OFF: the box shows modify.account NAME xfer-off and asks for no name", "modify.account %s xfer-off" % ME in T and "so the account name has to be typed" not in T, T[-700:])
+    arow("G21e", "OFF: the box shows modify.account NAME xfer-off and asks for no name", "modify.account %s xfer-off" % ME in T and "so the account name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", idle=2.5)
     new = fg.audit_new(a1) or ""
     arow("G21f", "Run: field 22 says no again, the cell off, and the audit trail has the verb's line", field(ME, 22) == "no" and p.cell(ME, "xfer") == "off" and re.search(r"modify\.account xfer-off account=%s$" % re.escape(ME), new, re.M) is not None,
@@ -830,9 +823,9 @@ def section_all_on():
     arow("G18b", "Enter on one queued cell takes that one gate back (the owner's 'then turn some off'): sh is %s again and the others stay queued" % before[i_sh], c2[i_sh] == before[i_sh] and c2.count("ON*") == cells.count("ON*") - (1 if cells[i_sh] == "ON*" else 0), repr(c2))
     p.typed("r", idle=1.6)
     T = re.sub(r"\s+", " ", p.text())
-    ok_box = ("modify.account %s " % ME) in T and "Run" in T and "Cancel" in T and "so the account name has to be typed" in T
+    ok_box = ("modify.account %s " % ME) in T and "Run" in T and "Cancel" in T and "A gate that reaches beyond SD is being turned ON." in T and "so the account name has to be typed" not in T     # stale-ok (S.314: the old text must be gone)
     p.key("esc", idle=1.2)
-    arow("G18c", "R shows the ONE command in the box, and a gate that reaches beyond SD still wants the account's name typed; Esc runs nothing", ok_box and snapshot() == snap, T[-600:])
+    arow("G18c", "R shows the ONE command in the box, which says a gate reaches beyond SD and asks for no name (S.314); Esc runs nothing", ok_box and snapshot() == snap, T[-600:])
     p.typed("u", idle=1.0)
     p.typed("n", idle=1.2)
     c3 = p.rows()[ME][1]
@@ -899,17 +892,16 @@ def section_leave():
     p.key("ctrl-q", idle=1.5)
     p.typed("r", idle=1.6)
     T = re.sub(r"[|\s]+", " ", p.text())
-    box_ok = "Run this command?" in T and ("modify.account %s sh-on" % ME) in T and "so the account name has to be typed" in T
+    box_ok = "Run this command?" in T and ("modify.account %s sh-on" % ME) in T and "A gate that reaches beyond SD is being turned ON." in T and "so the account name has to be typed" not in T     # stale-ok (S.314: the old text must be gone)
     p.key("esc", idle=1.5)
-    arow("G19g", "Run the changes (r) shows R's own box for the account - its title, the command, the name to be typed; Esc there runs nothing, and the page stays and says the change was not run",
+    arow("G19g", "Run the changes (r) shows R's own box for the account - its title, the command, no name to type (S.314); Esc there runs nothing, and the page stays and says the change was not run",
          box_ok and "Gates by account" in p.text() and shc(p) == "ON*" and "not run, so the page stays" in st(p.h) and snapshot() == snap, repr((box_ok, T[-600:], st(p.h))))
     p.key("ctrl-q", idle=1.5)
     p.typed("r", idle=1.6)
-    p.typed("r", idle=1.3)
-    p.typed(ME + "\r", idle=3.0)
+    p.typed("r", idle=3.0)
     new = fg.audit_new(a0) or ""
     gone = left(p)
-    arow("G19", "Run the changes, Run and the account's name: the register's field 7 says yes (read from the disk), the audit trail has the verb's line, and with nothing left the page closes",
+    arow("G19", "Run the changes, then Run, and nothing asks for a name: the register's field 7 says yes (read from the disk), the audit trail has the verb's line, and with nothing left the page closes",
          field(ME, 7) == "yes" and re.search(r"modify\.account sh-on account=%s$" % re.escape(ME), new, re.M) is not None and gone, repr((field(ME, 7), new[-200:], gone)))
     p.end()
     rec = regf(ME)
@@ -936,7 +928,7 @@ def main():
         if mutant is not None:
             mutate(mutant)
             compile_page()
-            STOP_AFTER_G5 = (mutant == "no-typed-name")
+            STOP_AFTER_G5 = (mutant == "beyond-name-back")
             say("sandbox-tool-gates: MUTANT %s: the rows that must fail, and nothing else: %s" % (mutant, ", ".join(MUTANTS[mutant][2])))
         if ONLY is not None:
             say("sandbox-tool-gates: --only %s" % ",".join(ONLY))
@@ -946,7 +938,7 @@ def main():
                 section_cell(p)
             if chosen("queue"):
                 section_queue(p)
-        if mutant in (None, "no-typed-name") and chosen("run"):
+        if mutant in (None, "beyond-name-back") and chosen("run"):
             section_run_on(p)
         if mutant in (None, "route-both-wrong"):
             if mutant is None and chosen("several"):

@@ -25,6 +25,7 @@
 * 15 Nov 26 dm  S.244, the owner's page rules: N's and C's job is a choice, not typed (1); the schedule opens empty with the one in force (or the default) beside it,
 *              an empty entry keeping it (2).  job.fields is the two fields, once for both forms.
 * 22 Nov 26 dm  S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - D deletes a job on Run in its box; the job's name is not typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -43,7 +44,7 @@
 *
 *   JOBS (J): the administrator's scheduled jobs, each a systemd timer only root can set that runs one of two fixed commands as the administrator: its name, its
 *   schedule, its command, when it runs next and how its last run ended (SET.JOB's list, which asks the root helper and systemd).  N makes a job, C changes the
-*   selected one's command or schedule, D deletes it (its name is typed in the box) and R starts it now.  A damaged definition is shown so; it can be changed or
+*   selected one's command or schedule, D deletes it (after its box) and R starts it now.  A damaged definition is shown so; it can be changed or
 *   deleted, not started.
 *
 *   Keys: Up and Down move in the box, PgUp and PgDn move a page, Tab changes box, Enter or the space bar in Commands allows the command under the cursor or stops
@@ -1058,7 +1059,7 @@ job.confirm:
    end
    return
 
-* D: the name is typed in the box (a job that runs unattended goes; nothing asks again)
+* D: Run in the box is the one step (S.314; a job that runs unattended goes; nothing asks again)
 job.delete:
    if jn = 0 then
       msg = 'there is no job to delete'
@@ -1080,8 +1081,8 @@ job.delete:
    end else
       el<-1> = 'The job ' : fname : ' (damaged) is removed: its timer, its units and its definition.'
    end
-   el<-1> = 'A run already going is let finish.  Type the name of the job to delete it.'
-   call $tk_confirm(sent, el, fname, res, cmsg)
+   el<-1> = 'A run already going is let finish.'
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       gosub run.sent
       gosub read.jobs

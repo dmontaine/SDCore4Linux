@@ -12,6 +12,8 @@
 # 28 Oct 26 dm  S.85.  This module is the shared harness of every page suite (sandbox-home.py loads it), so it is the one place that keeps the HOST'S sudo out of a sandbox session: at import it
 #               makes a private directory holding a `sudo` that fails at once (sudo-stub.sh), puts it first in PATH of this process (every session, daemon and helper the suites start copies
 #               os.environ), and sudo_null_case() is the row every setup runs to prove it.  WRITTEN, NOT RUN when added (the owner's rule of 28 Oct).
+# 29 Nov 26 dm  S.314 ("drop the typed names"): tktest's F8 still passes a name; its rows now hold that no name box appears and Run alone runs it; $tk_explain's typed is
+#               read as the beyond-SD flag.  Written, not run.
 # END-HISTORY
 #
 # WHAT IS HELD (plan .claude/plan-fullscreen-toolkit.md 2.1, 2.2, 2.12): at 140 by 43 the foot of the screen is, top to bottom, the status line (row 40, reverse video, the pane in
@@ -1496,7 +1498,7 @@ def pickfile_rows(box, made):
 
 
 # TK-0.4 (G4).  Part 1, an internal session: $tk_explain for gates of each kind.  Part 2, a pseudo-terminal: `tktest dialogs` (F7 a Run / Cancel box for
-# `create.file zztkdlg1 dynamic`, F8 the same with a typed name `zztkdlg2`); the DISK is the evidence of what ran.  Part 3, a pipe: F7, then the input ends.
+# `create.file zztkdlg1 dynamic`, F8 the same passing the name `zztkdlg2`, which the box ignores since S.314: no name is typed); the DISK is the evidence of what ran.  Part 3, a pipe: F7, then the input ends.
 EXPLAINCASES = [("shon", "sh", 1), ("shoff", "sh", 0), ("vocon", "voc", 1), ("vocoff", "voc", 0), ("srdoff", "shared-read", 0), ("srdon", "shared-read", 1), ("neton", "net", 1),
                 ("filesoff", "files", 0), ("filesadmon", "files-admin", 1), ("nosuch", "nosuch", 1), ("sockets", "sockets", 1)]
 
@@ -1541,19 +1543,20 @@ def dialogs_rows(box, made):
             ex[m.group(1)][2].append(m.group(3))
     L = lambda tag: ex.get(tag, [None, None, []])[2]
     beyond, dflt_off, dflt_on = msg_text(11819), msg_text(11817), msg_text(11818)
-    row("sh on: the box asks for the typed name; five lines: the title (11820), what ON allows, when, the delivered-off line, the beyond-SD line",
+    # S.314 (29 Nov 26): $tk_explain's typed is the beyond-SD flag only (no name is asked for); the rows below read it as that
+    row("sh on: the beyond-SD flag (typed) is 1; five lines: the title (11820), what ON allows, when, the delivered-off line, the beyond-SD line",
         ex.get("shon", [None])[0] == 1 and len(L("shon")) == 5 and L("shon")[0] == "Shell (sh), turning it on" and L("shon")[1].startswith("turned on it allows: use the SH verb")
         and L("shon")[2] == "takes effect: next account entry" and L("shon")[3] == dflt_off and L("shon")[4] == beyond, repr(ex.get("shon")))
-    row("sh off: no typed name; four lines: title, what it still allows, when, beyond SD; NO delivered-off line", ex.get("shoff", [None])[0] == 0 and len(L("shoff")) == 4
+    row("sh off: the flag is 0; four lines: title, what it still allows, when, beyond SD; NO delivered-off line", ex.get("shoff", [None])[0] == 0 and len(L("shoff")) == 4
         and L("shoff")[0] == "Shell (sh), turning it off" and L("shoff")[1].startswith("turned off it still allows: everything inside SD") and dflt_off not in L("shoff") and L("shoff")[3] == beyond, repr(ex.get("shoff")))
-    row("voc on (not beyond SD): no typed name, four lines with the delivered-off line and 'next sign-on only', no beyond-SD line",
+    row("voc on (not beyond SD): the flag is 0, four lines with the delivered-off line and 'next sign-on only', no beyond-SD line",
         ex.get("vocon", [None])[0] == 0 and len(L("vocon")) == 4 and "takes effect: next sign-on only" in L("vocon") and dflt_off in L("vocon") and beyond not in L("vocon"), repr(ex.get("vocon")))
     row("voc off: three lines, no delivered line", ex.get("vocoff", [None])[0] == 0 and len(L("vocoff")) == 3 and dflt_off not in L("vocoff") and dflt_on not in L("vocoff"), repr(ex.get("vocoff")))
     row("shared-read off (delivered ON): the 'delivered on; you are turning it off' line (11818) is there and the delivered-off one is not", dflt_on in L("srdoff") and dflt_off not in L("srdoff") and ex.get("srdoff", [None])[0] == 0, repr(ex.get("srdoff")))
     row("shared-read on (delivered ON): neither delivered line", dflt_on not in L("srdon") and dflt_off not in L("srdon") and len(L("srdon")) == 3, repr(ex.get("srdon")))
-    row("net on and files-admin on reach beyond SD: the typed name is asked for and the warning is there", all(ex.get(t, [None])[0] == 1 and beyond in L(t) for t in ("neton", "filesadmon")), repr((ex.get("neton"), ex.get("filesadmon"))))
-    row("files OFF reaches beyond SD but turning OFF asks for no typed name (it is a tightening)", ex.get("filesoff", [None])[0] == 0 and beyond in L("filesoff"), repr(ex.get("filesoff")))
-    row("a gate that is not in the table, and the planned one (sockets), give no lines and no typed name", ex.get("nosuch") == [0, 0, []] and ex.get("sockets") == [0, 0, []], repr((ex.get("nosuch"), ex.get("sockets"))))
+    row("net on and files-admin on reach beyond SD: the flag is 1 and the warning is there", all(ex.get(t, [None])[0] == 1 and beyond in L(t) for t in ("neton", "filesadmon")), repr((ex.get("neton"), ex.get("filesadmon"))))
+    row("files OFF reaches beyond SD but the flag is 0 for turning OFF (it is a tightening)", ex.get("filesoff", [None])[0] == 0 and beyond in L("filesoff"), repr(ex.get("filesoff")))
+    row("a gate that is not in the table, and the planned one (sockets), give no lines and the flag 0", ex.get("nosuch") == [0, 0, []] and ex.get("sockets") == [0, 0, []], repr((ex.get("nosuch"), ex.get("sockets"))))
 
     # part 2: the boxes on a pseudo-terminal
     say("    --- on a pseudo-terminal (140 by 43)")
@@ -1581,25 +1584,15 @@ def dialogs_rows(box, made):
     t.key("F8")
     s = scr()
     row("F8 opens the box for the other command, with the beyond-SD warning (net on)", "create.file zztkdlg2 dynamic" in s and "Remote files (net), turning it on" in s and msg_text(11819) in s, s[-500:])
-    t.s.type("r", idle=0.6)
-    s = scr()
-    row("choosing Run by its letter asks for the name: 'type zztkdlg2 to run it'", "type zztkdlg2 to run it" in s, s[-500:])
-    t.s.type("nope\r", idle=0.6)
-    row("a wrong name runs nothing: the status line says what name was asked for, and nothing is on the disk",
-        "nothing was run: what was typed is not zztkdlg2" in t.line(40) and not on_disk(box, "zztkdlg2"), repr((t.line(40), on_disk(box, "zztkdlg2"))))
-    t.key("F8")
-    t.s.type("r", idle=0.6)
-    t.key("ESC")
-    row("Esc at the name asks nothing more and runs nothing: the status line is the plain 'nothing was run', not the wrong-name message",
-        not box_up() and t.line(40).rstrip().endswith("nothing was run") and "what was typed" not in t.line(40) and "type zztkdlg2" not in scr() and not on_disk(box, "zztkdlg2"), repr((t.line(40), on_disk(box, "zztkdlg2"))))
-    t.key("F8")
+    # S.314 (29 Nov 26, the owner: "i dont want the typing the name step, just one step to validate"): F8 still passes the name zztkdlg2 to $tk_confirm ON PURPOSE, and
+    # the box must ignore it - Run is the one step.  The rows "Run asks for the name", "a wrong name runs nothing" and "Esc at the name" went with the name box
     t.key("ENTER")
-    row("Enter on the first box of the typed flow is Cancel too: nothing on the disk", not box_up() and not on_disk(box, "zztkdlg2"), repr(on_disk(box, "zztkdlg2")))
+    row("Enter in the F8 box is Cancel too: nothing on the disk", not box_up() and "nothing was run" in t.line(40) and not on_disk(box, "zztkdlg2"), repr((t.line(40), on_disk(box, "zztkdlg2"))))
     t.key("F8")
-    t.s.type("r", idle=0.6)
-    t.s.type("ZZTKDLG2\r", idle=1.2)
-    row("the right name, typed in UPPER case (S.244 (5), 15 Nov 26: the word is taken in either case, as any command is), runs it: the command went through $tk_run (the status line says it ran) and the file IS on the disk (so the sentinel can fire)",
-        "ran, status" in t.line(40) and on_disk(box, "zztkdlg2"), repr((t.line(40), on_disk(box, "zztkdlg2"))))
+    t.s.type("r", idle=1.2)
+    s = scr()
+    row("Run chosen by its letter in the F8 box runs it at once although a name was passed: no name box ('type zztkdlg2 to run it' is not on the screen, 11810's words are not on the status line), the command went through $tk_run (the status line says it ran) and the file IS on the disk (so the sentinel can fire)",
+        not box_up() and "type zztkdlg2" not in s and "what was typed" not in t.line(40) and "ran, status" in t.line(40) and on_disk(box, "zztkdlg2"), repr((t.line(40), on_disk(box, "zztkdlg2"), s[-300:])))     # stale-ok (S.314: the old text must be gone)
     t.key("F7")
     t.s.type("r", idle=1.2)
     row("Run chosen by its letter in the plain box runs it: the file IS on the disk", "ran, status" in t.line(40) and on_disk(box, "zztkdlg1"), repr((t.line(40), on_disk(box, "zztkdlg1"))))

@@ -18,7 +18,7 @@
 #   V2      the fixture entries are listed with the right type, the right "points at", the right Works and the right state against the shipped VOC (added / changed / same)
 #   V3      the entry under the cursor is shown field by field
 #   V4      T chooses a type (verbs, files, pointers, paragraphs and sentences), S a state (differ from the shipped VOC, broken pointers), / filters by a part of the id, Esc clears all
-#   V5      D deletes: Cancel is the default; the wrong id typed deletes nothing; the right id deletes the record (a separate session reads it) and the list no longer has it
+#   V5      D deletes: Cancel is the default; Run alone (no id typed, S.314) deletes the record (a separate session reads it) and the list no longer has it
 #   V6      E hands the terminal to the IDE on the entry ('ide voc id', S.88 stage C; it was SED - re-pointed 28 Oct 26, NOT RUN) and the page comes back
 #   V7      an account with voc-edit OFF: the box says so, the kernel refuses the delete, the entry is still there
 #   V8      F1 and the [?] reach the help box; a window under 140 by 43 gets no page
@@ -65,11 +65,13 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_voc, new text, the row ids that must fail and no others)
-    "delete-no-typed-name": ("call $tk_confirm(sent, lines, vid, res, cmsg)", "call $tk_confirm(sent, lines, '', res, cmsg)", ["V5"]),
+    # 29 Nov 26 (S.314): no id is typed after Run.  This mutant brings an id step back the way a person would meet it: Run alone deletes nothing
+    "delete-name-back": ("   call $tk_confirm(sent, lines, '', res, cmsg)\n   if res # 'run' then\n",
+                         "   call $tk_confirm(sent, lines, '', res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n   if res # 'run' then\n", ["V5"]),
     "all-same": ("edif = (if sr = r then 'same' else 'changed')", "edif = 'same'", ["V2", "V4"]),
     "keyword-unchecked": ("   call $tk_word(vid, kwok, kwwhy)\n", "   kwok = 1\n", ["V9"]),           # 28 Oct 26 (S.88 phase 2, S4)
 }
-MUTANT_SECTIONS = {"delete-no-typed-name": ("delete",), "all-same": ("list", "filters"), "keyword-unchecked": ("keyword",)}
+MUTANT_SECTIONS = {"delete-name-back": ("delete",), "all-same": ("list", "filters"), "keyword-unchecked": ("keyword",)}
 
 
 def box():
@@ -286,15 +288,11 @@ def section_delete():
     arow("V5a", "D shows the exact command 'delete voc zzsent' in a box with Run and Cancel and says what it does", "delete voc zzsent" in T and "Run" in T and "Cancel" in T, T[-400:])
     h.key("enter", idle=1.5)
     arow("V5b", "Enter is Cancel: the entry is still in the VOC (read by a separate session) and in the list", vocinfo(A1, "zzsent") is not None and "zzsent" in table(h)[1], repr((vocinfo(A1, "zzsent"), table(h)[1])))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): V5c (D, Run and the wrong id typed deletes nothing) went with the id step; V5 is Run alone
     h.typed("d", idle=1.2)
     h.typed("r", idle=1.2)
-    h.typed("wrong\r", idle=2.0)
-    arow("V5c", "D, Run and the wrong id typed: nothing is deleted and the status line names the id asked for", vocinfo(A1, "zzsent") is not None and "zzsent" in st(h), repr((vocinfo(A1, "zzsent"), st(h))))
-    h.typed("d", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("zzsent\r", idle=1.0)
     until(h, lambda t: "zzsent" not in "\n".join(table(h)[1]))
-    arow("V5", "D, Run and the right id typed: the record is gone from the VOC (a separate session reads None) and the list no longer has it", vocinfo(A1, "zzsent") is None and "zzsent" not in table(h)[1], repr((vocinfo(A1, "zzsent"), table(h)[1])))
+    arow("V5", "D and Run, and nothing asks for the id: the record is gone from the VOC (a separate session reads None) and the list no longer has it", vocinfo(A1, "zzsent") is None and "zzsent" not in table(h)[1], repr((vocinfo(A1, "zzsent"), table(h)[1])))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -317,9 +315,8 @@ def section_keyword():
     h.typed("d", idle=1.5)
     T = re.sub(r"[|\s]+", " ", h.text())
     offered = "delete voc all" in T
-    if offered:                                                  # the mutant's path: the box is up; Run and the id typed, then the DELETE's question is answered No so the fixture VOC survives
-        h.typed("r", idle=1.2)
-        h.typed("all\r", idle=2.5)
+    if offered:                                                  # the mutant's path: the box is up; Run (no id is typed, S.314), then the DELETE's question is answered No so the fixture VOC survives
+        h.typed("r", idle=2.5)
         h.typed("n\r", idle=2.0)
     n1 = voccount(A1)
     arow("V9", "D on `all` is refused: no box offers 'delete voc all', the status line says the id is a keyword, and the VOC is unchanged (a separate session: `all` is there and the count is %s)" % n0,
@@ -356,10 +353,9 @@ def section_refused():
     T = re.sub(r"[|\s]+", " ", h.text())
     arow("V7a", "the box for D says voc-edit is off for you and that the delete is expected to be refused", "voc-edit is off for you" in T and "expected to be refused" in T, T[-500:])
     h.typed("r", idle=1.2)
-    h.typed("bell\r", idle=1.0)
     until(h, lambda t: st(h).strip() != "" and "nothing was run" not in st(h))
     S = st(h)
-    arow("V7", "Run and the id typed: the kernel refuses (voc-edit is off), the verb's own words are on the status line, and bell is still in the VOC (a separate session reads it)",
+    arow("V7", "Run (no id typed, S.314): the kernel refuses (voc-edit is off), the verb's own words are on the status line, and bell is still in the VOC (a separate session reads it)",
          vocinfo(A2, "bell") is not None and S.strip() != "" and "voc-edit" in S.lower() or (vocinfo(A2, "bell") is not None and S.strip() != ""), repr((S, vocinfo(A2, "bell"))))
     h.key("ctrl-q", idle=1.2)
     h.end()

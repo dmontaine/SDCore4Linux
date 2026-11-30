@@ -11,11 +11,12 @@
 # START-HISTORY:
 # 22 Oct 26 dm  New (S.75: tiles off per account, the Terminal tile off as a wall, tool.menus).
 # 2 Nov 26 dm  S.88 U4: MY.MENU on the layout service (its box where it always was) and its F1 help: three rows after the page is first shown.
+# 29 Nov 26 dm  S.314 ("drop the typed names"): the Terminal tile off is Run alone; the rows for the name box and a wrong name went, no name is typed. Written, not run.
 # END-HISTORY
 #
 # WHAT IS HELD.  SET.TILE (one account at a time; no setting for every account; Sign out refused; names and accounts checked; an ordinary account cannot run it), the home screen
 # leaving a tile out and closing up the page, the Terminal tile off keeping an account that starts in the menu from the prompt (a window too small ends the session) and not touching
-# one that starts at the prompt, and tool.menus: the page, the selection, the command shown in a box with Run / Cancel, the typed account name for the Terminal tile, the answer of the
+# one that starts at the prompt, and tool.menus: the page, the selection, the command shown in a box with Run / Cancel (Run alone, no typed name, for the Terminal tile too: S.314), the answer of the
 # command on the status line, the register read again, the start setting and the system default, and the tile on the administrator's own home screen only.  NOT HELD: a mouse click
 # on the page, the page in a window bigger than 140 by 43, tiles defined in page records (not built).
 import importlib.util
@@ -168,18 +169,12 @@ def main():
         h.key("down")
         h.key("enter", idle=1.0)
         T = h.text()
-        row("Enter on the Terminal row says plainly what it does - the prompt is removed for an account that starts in the screen - and will ask for the account's name",
+        row("Enter on the Terminal row says plainly what it does - the prompt is removed for an account that starts in the screen",
             "set.tile zzhd terminal off" in T and "never given the command prompt" in T, T[-600:])
-        h.typed("r", idle=1.0)
-        row("...Run asks for the name to be typed before anything runs", "zzhd" in h.text() and re.search(r"[Tt]ype", h.text()) is not None, h.text()[-400:])
-        h.typed("nope\r", idle=1.5)
+        # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step - the rows "Run asks for the name" and "a name that is not the account's runs nothing" went with it
+        h.typed("r", idle=2.0)
         f17 = g.reg_read("zzhd")[16] if len(g.reg_read("zzhd")) > 16 else ""
-        row("a name that is not the account's runs nothing: field 17 is still ide, and the status line says what was typed is not zzhd", f17 == "ide" and "not zzhd" in h.line(40), repr((f17, h.line(40))))
-        h.key("enter", idle=1.0)
-        h.typed("r", idle=1.0)
-        h.typed("zzhd\r", idle=2.0)
-        f17 = g.reg_read("zzhd")[16] if len(g.reg_read("zzhd")) > 16 else ""
-        row("the right name runs it: field 17 is 'ide terminal' and the command's own answer is under the page", f17 == "ide terminal" and "Tile terminal is now off for zzhd" in h.line(40), repr((f17, h.line(40))))   # stale-ok: a register value (the tiles turned off), not set.tile's id list
+        row("Run, and nothing asks for a name: field 17 is 'ide terminal' and the command's own answer is under the page", f17 == "ide terminal" and "Tile terminal is now off for zzhd" in h.line(40), repr((f17, h.line(40))))   # stale-ok: a register value (the tiles turned off), not set.tile's id list
         T = h.text()
         row("What this means, for an account that starts in the screen (zzhd follows the default, terminal) with the Terminal tile off: it starts at the prompt, so it keeps the prompt",
             "zzhd starts in the command prompt" in T and "has the prompt" in T, T[-700:])

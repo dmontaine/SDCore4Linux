@@ -20,8 +20,8 @@
 #   F3      the reports: A (analyze.file), I (list.index: the index AMT), T (list.triggers) - the terminal is handed to the verb (they print through the print unit, which
 #           EXECUTE ... CAPTURING does not catch), "Press Enter" waits, Enter brings the page back with the cursor where it was
 #   F4      N makes a file: Cancel is the default (nothing made), Run makes it (the directory is on the disk, the row is in the list), a name with a capital is refused
-#   F5      C clears: the wrong name typed clears nothing; the right name empties the file (a separate session counts 0) and the row says so
-#   F6      D deletes: Cancel is the default; the typed name deletes the file (gone from the disk and the list)
+#   F5      C clears: Cancel is the default; Run alone (no name typed, S.314) empties the file (a separate session counts 0) and the row says so
+#   F6      D deletes: Cancel is the default; Run alone deletes the file (gone from the disk and the list)
 #   F7      a name the page does not give to a command (&zzq&): C and D are refused with the reason and the file is intact
 #   F8      an account with the edit gates off: N still makes a file (a new pointer is not held back), C on the program file bp is the verb's own refusal and the record in it stays
 #   F9      F1 and the [?] reach the help box; a window under 140 by 43 gets no page
@@ -66,8 +66,9 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_files, new text, the row ids that must fail and no others)
-    "clear-no-typed-name": ("call $tk_confirm(sent, lines, fn, res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   gosub run.sent\n   gosub read.all\n   gosub draw.all\n   return\n\ndo.delete:",
-                            "call $tk_confirm(sent, lines, '', res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   gosub run.sent\n   gosub read.all\n   gosub draw.all\n   return\n\ndo.delete:", ["F5"]),
+    # 29 Nov 26 (S.314): no name is typed after Run.  This mutant brings a name step back to C the way a person would meet it: Run alone clears nothing
+    "clear-name-back": ("call $tk_confirm(sent, lines, '', res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   gosub run.sent\n   gosub read.all\n   gosub draw.all\n   return\n\ndo.delete:",
+                        "call $tk_confirm(sent, lines, '', res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   gosub run.sent\n   gosub read.all\n   gosub draw.all\n   return\n\ndo.delete:", ["F5"]),
     "analyse-clears": ("         sent = 'analyze.file ' : shown<ci>", "         sent = 'clear.file ' : shown<ci>", ["F3"]),
 }
 
@@ -292,18 +293,14 @@ def section_clear():
     say("\n--- F5: C clears")
     h = page(A1)
     filt(h, "zzfa")
-    h.typed("c", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("wrong\r", idle=2.0)
-    arow("F5a", "C, Run, and the wrong name typed: nothing is cleared (a separate session still counts 5 records) and the status line says which name was asked for", count_records(A1, "zzfa") == "5" and "zzfa" in st(h), repr((count_records(A1, "zzfa"), st(h))))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): F5a (C, Run and the wrong name typed clears nothing) went with the name step; F5 is Run alone
     h.typed("c", idle=1.2)
     h.key("enter", idle=1.5)
     arow("F5b", "C and Enter (Cancel is the default): nothing is cleared", count_records(A1, "zzfa") == "5", repr(count_records(A1, "zzfa")))
     h.typed("c", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("zzfa\r", idle=3.0)
+    h.typed("r", idle=3.0)
     tb, order = table(h)
-    arow("F5", "C, Run, and the right name typed: clear.file ran - a separate session counts 0 records, the file is still there, and the page's row says 0", count_records(A1, "zzfa") == "0" and on_disk(A1, "zzfa") and tb["zzfa"][1] in ("0", ""), repr((count_records(A1, "zzfa"), tb.get("zzfa"))))
+    arow("F5", "C and Run, and nothing asks for a name: clear.file ran - a separate session counts 0 records, the file is still there, and the page's row says 0", count_records(A1, "zzfa") == "0" and on_disk(A1, "zzfa") and tb["zzfa"][1] in ("0", ""), repr((count_records(A1, "zzfa"), tb.get("zzfa"))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -316,11 +313,10 @@ def section_delete():
     h.key("enter", idle=1.5)
     arow("F6a", "D and Enter (Cancel is the default): the file is still on the disk and in the list", on_disk(A1, "zzfn") and "zzfn" in table(h)[1], repr((on_disk(A1, "zzfn"), table(h)[1])))
     h.typed("d", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("zzfn\r", idle=3.0)
+    h.typed("r", idle=3.0)
     h.key("esc", idle=1.0)
     tb, order = table(h)
-    arow("F6", "D, Run and the right name: the file's directory is gone from the disk and the list no longer has it", not on_disk(A1, "zzfn") and "zzfn" not in order, repr((on_disk(A1, "zzfn"), order)))
+    arow("F6", "D and Run, and nothing asks for a name: the file's directory is gone from the disk and the list no longer has it", not on_disk(A1, "zzfn") and "zzfn" not in order, repr((on_disk(A1, "zzfn"), order)))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -372,11 +368,10 @@ def section_refused():
     filt(h, "bp")
     tb, order = table(h)
     h.typed("c", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("bp\r", idle=1.0)
+    h.typed("r", idle=1.0)
     until(h, lambda t: st(h).strip() != "" and "nothing was run" not in st(h))
     S = st(h)
-    arow("F8b", "C on the PROGRAM file bp, Run, the name typed: the verb refuses (bp-edit is off for the account) and says so on the status line, and the record in the file is still on the disk",
+    arow("F8b", "C on the PROGRAM file bp and Run: the verb refuses (bp-edit is off for the account) and says so on the status line, and the record in the file is still on the disk",
          "bp" in order and os.path.exists(sentinel) and S.strip() != "", repr((order, S, os.path.exists(sentinel))))
     h.key("ctrl-q", idle=1.2)
     h.end()
@@ -419,7 +414,7 @@ def main():
             section_reports()
         if mutant is None:
             section_new()
-        if mutant in (None, "clear-no-typed-name"):
+        if mutant in (None, "clear-name-back"):
             section_clear()
         if mutant is None:
             section_delete()

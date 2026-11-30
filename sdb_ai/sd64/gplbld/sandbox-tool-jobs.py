@@ -42,7 +42,7 @@
 #   K7   N with the name of a job that exists is refused in the form
 #   K8   C: the box names 'set.job change nightly backup-all weekly sun 03.00' and what it replaces; Run asks job-set with the new schedule
 #   K9   R: the box names 'set.job run nightly'; Run asks job-run nightly; the row's last run is what systemd says
-#   K10  D: the box asks for the name; a wrong name asks nothing; the right one asks job-delete nightly and the job is gone
+#   K10  D: Cancel asks nothing; Run alone (no name typed, S.314) asks job-delete nightly and the job is gone
 #   K11  a damaged definition is shown so and R refuses it without asking the helper; (K11b, 2 Nov 26 review) C on a damaged file whose name is not a job name opens no form
 #   K12  set.job at the prompt: add of an existing job and change of a missing one are refused before job-set; a helper that fails gives 11332 and an audit line result=failed;
 #        F1 in the Jobs view reaches the help box; (2 Nov 26 review) the helper's description lines are not shown (K12g) and run of a damaged job says 11333 before job-run (K12f).
@@ -84,7 +84,9 @@ MUTANTS = {
     # 2 Nov 26, S.102 stage 4 (section admin)
     "run-no-confirm": ("   el<-1> = 'The page does not wait for it: F5 shows when it has finished, under Last run.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n",
                        "   el<-1> = 'The page does not wait for it: F5 shows when it has finished, under Last run.'\n   res = 'run' ; cmsg = ''\n", ["K9"], "admin"),
-    "delete-no-name": ("call $tk_confirm(sent, el, fname, res, cmsg)", "call $tk_confirm(sent, el, '', res, cmsg)", ["K10"], "admin"),
+    # 29 Nov 26 (S.314): no name is typed after Run.  This mutant brings a name step back the way a person would meet it: Run alone deletes nothing
+    "delete-name-back": ("   el<-1> = 'A run already going is let finish.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n",
+                         "   el<-1> = 'A run already going is let finish.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n", ["K10"], "admin"),
 }
 JOBS = None        # <dir>/jobs: the shim's scratch state
 
@@ -631,15 +633,14 @@ def section_k3_k10():
     p.key("d", 1.5)
     T = p.text()
     ok_box = box_open(T) and "set.job delete nightly" in T
-    p.key("r", 1.5)
-    p.h.typed("nope\r", idle=1.5)
-    wrong_none = calls()[c3:] == [] and job_state() == ["nightly.json"]
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step; the wrong-name half of this row is now Cancel's
+    p.key("esc", 1.5)
+    cancel_none = calls()[c3:] == [] and job_state() == ["nightly.json"]
     p.key("d", 1.5)
-    p.key("r", 1.5)
-    p.h.typed("nightly\r", idle=5.0)
+    p.key("r", 5.0)
     T = p.text()
-    arow("K10", "D: the box names 'set.job delete nightly' and asks for the name; a wrong name asks the helper nothing; the right one asks job-delete nightly and the job is gone",
-         ok_box and wrong_none and calls()[c3:] == ["job-delete nightly", "job-list"] and job_state() == [] and "No job is scheduled" in T, repr((ok_box, wrong_none, calls()[c3:], job_state())))
+    arow("K10", "D: the box names 'set.job delete nightly'; Esc (Cancel) asks the helper nothing; Run, and nothing asks for a name: it asks job-delete nightly and the job is gone",
+         ok_box and cancel_none and calls()[c3:] == ["job-delete nightly", "job-list"] and job_state() == [] and "No job is scheduled" in T, repr((ok_box, cancel_none, calls()[c3:], job_state())))
     return p
 
 

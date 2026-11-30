@@ -31,16 +31,16 @@
 #        refusal; the programs are refused, N while a find is on is refused; a dictionary directory of the account's own whose SUBFILES are links to another account's is refused by the
 #        second test (E10z); a pointer left by a killed session is swept at the next start, and only this user number's (E10y).  The files are read ONCE at the start and ONCE at the
 #        end, one separate session per account (snap).  Mutants: no-outside-test, no-subfile-test, pointer-left.
-#   E11  (M3, S.96; --only=delete) D deletes the record under the cursor IN ITS OWN ACCOUNT after the confirm box with its id TYPED: a VOC entry, a dictionary item, an entry of an account
-#        with every gate off; Cancel and a wrong id delete nothing; a record another LIVE session holds with READU is refused and kept; the POINTER RULE refuses D on an item that lies
+#   E11  (M3, S.96; --only=delete) D deletes the record under the cursor IN ITS OWN ACCOUNT after the confirm box, Run alone (no id typed, S.314): a VOC entry, a dictionary item, an entry of an account
+#        with every gate off; Cancel deletes nothing; a record another LIVE session holds with READU is refused and kept; the POINTER RULE refuses D on an item that lies
 #        outside the account (../other, a link, a directory of links) with no box; the programs are refused; one 'master delete' line per delete that worked and none otherwise;
-#        SDSYS's VOC holds no zm pointer after.  The files read once at the start and once at the end (snap).  Mutants: no-typed-id, no-lock.
+#        SDSYS's VOC holds no zm pointer after.  The files read once at the start and once at the end (snap).  Mutants: delete-id-back, no-lock.
 #   E12  (M4, S.96; --only=programs) the programs: C compiles the program under the cursor IN ITS OWN ACCOUNT through run.in (the object in ze1's bp.out, none in SDSYS or the global
 #        catalogue), a syntax error shown and no object; E opens it in the IDE through a pointer, whose F8 compiles and F9 catalogues through run.in in ze1 (no zm...out made in
 #        SDSYS; ze1's private catalogue), F5 and F7 refused; N makes a program; the pointer rule: ze2's zpother through ze1's ze2.bp refused for E and C, a record that is a LINK
 #        to ze2's file refused, a LINK that leads nowhere refused for N (the kernel's resolve_name, 2 Nov 26: red on the tree before, the IDE opened it as a new record), and nothing of ze2 changed; the audit lines.  The disk is the oracle (a program is a file).
 #        Mutants: ide-compiles-here, no-record-test.  setup_page copies and compiles the tree's ide too.
-#        M6a (2 Nov 26): D on a program deletes it AND its compiled program in ze1's bp.out after its id is typed, its private catalogue entry LEFT (E12m, E12s); a program file of
+#        M6a (2 Nov 26): D on a program deletes it AND its compiled program in ze1's bp.out after its box (Run), its private catalogue entry LEFT (E12m, E12s); a program file of
 #        ze1 whose .out file beside it is a LINK to ze2's bp.out is refused with no box (E12q: the pointer rule for the object), ze2's program through ze2.bp too (E12r).
 #   E13  (M5, S.96; --only=debug) B on a program gives the terminal to the debugger IN ze1 through run.in (its key row, stopped at the first statement, the object compiled in ze1's
 #        bp.out and none in SDSYS's), Q and the pause bring the page back; the IDE's F7 on a tab the page opened does the same and the IDE comes back; run.in's audit lines
@@ -108,7 +108,9 @@ MUTANTS = {
     "no-subfile-test": ("   if in.ok then in.ok = kernel(K$PATH.IN, ap.f : @fm : rp : @ds : '%0')\n   if in.ok then in.ok = kernel(K$PATH.IN, ap.f : @fm : rp : @ds : '%1')\n", "", ["E10"], "E10"),
     "pointer-left": ("   execute sent\n   gosub drop.pointer\n", "   execute sent\n", ["E10"], "E10"),
     # M3: the id is not asked for (Run alone deletes), another session's lock is not asked about
-    "no-typed-id": ("call $tk_confirm(dsent, dlines, eid, res, cmsg, sysmsg(11953))", "call $tk_confirm(dsent, dlines, '', res, cmsg, sysmsg(11953))", ["E11"], "E11"),
+    # 29 Nov 26 (S.314): no id is typed after Run.  This mutant brings an id step back the way a person would meet it: Run alone deletes nothing
+    "delete-id-back": ("call $tk_confirm(dsent, dlines, '', res, cmsg, sysmsg(11953))   ;* Delete this record?\n",
+                       "call $tk_confirm(dsent, dlines, '', res, cmsg, sysmsg(11953))   ;* Delete this record?\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n", ["E11"], "E11"),
     "no-lock": ("   readu dold from tf, eid locked\n      dlu = status()\n      close tf\n      gosub drop.pointer\n"
                 "      msg = eid : ' in ' : dwhere : ' is locked by user ' : dlu : ' (an editor holds it): it is not deleted'\n      return\n   end else\n",
                 "   read dold from tf, eid else\n", ["E11"], "E11"),
@@ -958,12 +960,11 @@ class Holder:
             self.p.wait()
 
 
-def d_and_confirm(p, typed):
-    """D, Run in the confirm box, then the id typed in the second box; returns the text of the box as it was shown."""
+def d_and_confirm(p):
+    """D, then Run in the confirm box, the one step (S.314, 29 Nov 26: no id is typed after it); returns the text of the box as it was shown."""
     p.h.typed("d", idle=1.5)
     box = p.text()
-    p.h.typed("r", idle=1.2)
-    p.h.typed(typed + "\r", idle=2.5)
+    p.h.typed("r", idle=2.5)
     return box
 
 
@@ -983,18 +984,16 @@ def section_e11():
     p.key("f6", 0.6)
     p.key("/", 1.0)
     p.h.typed("zzdel1\r", idle=1.5)
-    box = d_and_confirm(p, "zzdel1")
-    arow("E11b", "D on ze1's zzdel1 shows the box 'Delete this record?' naming the record and the account (no editor), and Run with the id typed deletes it: the status line says so",
+    box = d_and_confirm(p)
+    arow("E11b", "D on ze1's zzdel1 shows the box 'Delete this record?' naming the record and the account (no editor), and Run alone deletes it (no id is asked for): the status line says so",
          "Delete this record?" in box and "delete zzdel1 from the VOC of ze1" in box and "deleted zzdel1 from the VOC of ze1" in norm(p.st()), repr((box[box.find("Delete"):][:400], p.st())))
     p.key("/", 1.0)
     p.h.typed("zzdel2\r", idle=1.5)
     p.h.typed("d", idle=1.5)
     p.key("esc", 1.5)
     st_cancel = norm(p.st())
-    box = d_and_confirm(p, "zzdelx")
-    st_wrong = norm(p.st())
-    arow("E11c", "D on zzdel2: Cancel (Esc) says nothing was run; Run with a wrong id typed (zzdelx) says what was typed is not zzdel2 (the record is judged on the disk at the end)",
-         "nothing was run" in st_cancel and "what was typed is not zzdel2" in st_wrong, repr((st_cancel, st_wrong)))
+    # S.314 (29 Nov 26): the second half of E11c (Run with a wrong id typed) went with the id step; E11b shows Run alone deleting
+    arow("E11c", "D on zzdel2: Cancel (Esc) says nothing was run (the record is judged on the disk at the end)", "nothing was run" in st_cancel, repr(st_cancel))
 
     say("  a record another live session holds")
     hold = Holder()
@@ -1016,8 +1015,8 @@ def section_e11():
     p.key("k", 1.2)
     p.key("/", 1.0)
     p.h.typed("zqdel1\r", idle=1.5)
-    box = d_and_confirm(p, "zqdel1")
-    arow("E11e", "D on the item zqdel1 of ze1's zecust names the dictionary in the box and deletes it with its id typed", "delete zqdel1 from the dictionary of zecust of ze1" in box
+    box = d_and_confirm(p)
+    arow("E11e", "D on the item zqdel1 of ze1's zecust names the dictionary in the box and Run alone deletes it", "delete zqdel1 from the dictionary of zecust of ze1" in box
          and "deleted zqdel1 from the dictionary of zecust of ze1" in norm(p.st()), repr((box[box.find("Delete"):][:400], p.st())))
     p.key("/", 1.0)
     p.h.typed("zqother\r", idle=1.5)
@@ -1042,7 +1041,7 @@ def section_e11():
     p.key("f6", 0.6)
     p.key("/", 1.0)
     p.h.typed("zzdel4\r", idle=1.5)
-    d_and_confirm(p, "zzdel4")
+    d_and_confirm(p)
     arow("E11h", "ze2 holds every edit gate off: the administrator's D deletes its zzdel4 all the same", arrived and "deleted zzdel4 from the VOC of ze2" in norm(p.st()), repr((arrived, p.st())))
     p.quit()
 
@@ -1050,9 +1049,9 @@ def section_e11():
     S = snap(TRACK11)
     arow("E11i", "deleted from the account's own file: ze1's zzdel1, ze1's item zqdel1, ze2's zzdel4", S[("ze1", "voc", "voc", "zzdel1")] == "NONE" and S[("ze1", "dict", "zecust", "zqdel1")] == "NONE"
          and S[("ze2", "voc", "voc", "zzdel4")] == "NONE", repr(S))
-    arow("E11j", "kept: zzdel2 (Cancel, then a wrong id), zzdel3 (held by another session) and ze2's zqother (outside ze1, refused three ways), each as planted",
+    arow("E11j", "kept: zzdel2 (Cancel), zzdel3 (held by another session) and ze2's zqother (outside ze1, refused three ways), each as planted",
          S[("ze1", "voc", "voc", "zzdel2")] == "X|kept" and S[("ze1", "voc", "voc", "zzdel3")] == "X|held" and S[("ze2", "dict", "zecust2", "zqother")] == B[("ze2", "dict", "zecust2", "zqother")], repr(S))
-    arow("E11k", "SDSYS's VOC holds none of the page's pointers at the end: each was given back (after a delete, a Cancel, a wrong id, a lock, a refusal)", S["zm"] == B["zm"], repr((B["zm"], S["zm"])))
+    arow("E11k", "SDSYS's VOC holds none of the page's pointers at the end: each was given back (after a delete, a Cancel, a lock, a refusal)", S["zm"] == B["zm"], repr((B["zm"], S["zm"])))
     lines = [ln for ln in audit_new(a0).splitlines() if "master " in ln]
     want = ["master delete account=ze1 kind=voc file=voc id=zzdel1", "master delete account=ze1 kind=dict file=zecust id=zqdel1", "master delete account=ze2 kind=voc file=voc id=zzdel4"]
     arow("E11l", "the audit trail: one 'master delete' line for each of the three deletes, in lower case, and nothing else from the page (no 'master edit', nothing for zzdel2, zzdel3 or zqother)",
@@ -1261,9 +1260,9 @@ def section_e12():
     del_cat0 = in_cat(os.path.join(apath("ze1"), "cat"), "zwdel")
     p.key("/", 1.0)
     p.h.typed("zwdel\r", idle=1.5)
-    box = d_and_confirm(p, "zwdel")
+    box = d_and_confirm(p)
     st_del = norm(p.st())
-    arow("E12m", "D on zwdel (built and catalogued in ze1): the box names the program in ze1's bp and its compiled program, and says a catalogue entry is left; Run with the id typed "
+    arow("E12m", "D on zwdel (built and catalogued in ze1): the box names the program in ze1's bp and its compiled program, and says a catalogue entry is left; Run alone "
          "deletes both: the status line says so", "delete zwdel from the program file bp of ze1" in box and "compiled program zwdel" in box and "catalog entry" in box
          and "deleted zwdel from the program file bp of ze1 and its compiled program" in st_del, repr((box[box.find("delete zwdel"):][:500], st_del)))
     p.key("/", 1.0)

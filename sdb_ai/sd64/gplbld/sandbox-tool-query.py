@@ -18,6 +18,7 @@
 #               after a load or a refusal (the page is shown with what happened) and press Del.  NEW section q14: the pick window's columns and filter, and S.88 K7 / K8 on this page -
 #               F2 the finder (an entry chosen runs through the page's own key; a disabled one says why), a right click and Shift-F10 the context menu of the focused pane.  Mutants
 #               page-binds-f2 (a page's own F2 wins: Q14b-Q14e fail) and list-no-delete (Del offered nowhere: Q12a-Q12c fail).
+# 29 Nov 26 dm  S.314 ("drop the typed names"): Q8m and Q12b are Cancel's now, Q8n, Q12c and Q13 are Run alone; delete-no-typed-name became delete-name-back.  Written, not run.
 # END-HISTORY
 #
 # WHAT RUNS.  Two fixture accounts, zzqa and zzqb, each with the files zq (eight records and a dictionary with a column of every kind and four names the page must not put in a sentence),
@@ -37,11 +38,11 @@
 #   Q5      count and sum, and a sum with no column
 #   Q6      INJECTION through E: thirteen attacks are refused, with the reason, and nothing they would have done is on the disk; a plain edit is run; a box change writes the sentence again
 #   Q7      INJECTION through a condition value: a double quote, a single quote, a backslash, a backquote, a semicolon are refused and the row stays empty; a value with a space is run
-#   Q8      save and load: the file &queries& is made after a box, a record is written after a box, loaded back, replaced only with its name typed, deleted only with its name typed
+#   Q8      save and load: the file &queries& is made after a box, a record is written after a box, loaded back, replaced after a box (Cancel replaces nothing, Run alone replaces: no name is typed, S.314)
 #   Q9      hostile saved records: what does not pass is dropped and counted, a bad record and a bad file are refused, an edited sentence is kept only if it passes; the cap of 100
 #   Q10     the results box: 2,000 lines kept and the number said, scrolling, escape sequences taken out, the empty file, the file that went away, a waiting select list
 #   Q11     help, a small window, the file given after the verb, the mouse, a piped session
-#   Q12     delete from the saved list needs the name typed
+#   Q12     delete from the saved list: Cancel deletes nothing, Run alone deletes it (no name is typed, S.314)
 #   Q13     S2 (S.88 phase 2): the page asks for itself whether &queries& is a file it may write.  zzqc has voc-edit ON, bp-edit OFF and a VOC entry &queries& that points at bp: S over a bp record and
 #           X on one are refused (the bp record is read from the DISK, unchanged) with no box; zzqd has a proper &queries& holding a record that is not a saved query (field 1 is junk): S over it and X on
 #           it are refused, a proper saved query is written and deleted as before (the controls).  WRITTEN, NOT RUN (28 Oct 26: the owner ruled that no suite runs until all the phases are in).  Runtime
@@ -108,11 +109,14 @@ MUTANTS = {
     "ownfile-skipped": ("   call $tk_ownfile(qf, '&queries&', qok, qwhy)\n", "   qok = 1\n", ["Q13a", "Q13b"], ["q13"]),
     "record-write-over": ("      if xrec<1> # 'query1' then", "      if 0 then", ["Q13c"], ["q13"]),
     "record-delete": ("   if qdrec<1> # 'query1' then", "   if 0 then", ["Q13d"], ["q13"]),
-    "delete-no-typed-name": ("   call $tk_confirm(dsent, lines, lname, res, cmsg, sysmsg(11953))", "   call $tk_confirm(dsent, lines, '', res, cmsg, sysmsg(11953))", ["Q12b", "Q12c"], ["q12"]),      # 26 Oct 26: the sixth argument (the box title) since the faults batch
+    # 29 Nov 26 (S.314): no name is typed after Run.  This mutant brings a name step back the way a person would meet it: Run alone deletes nothing
+    "delete-name-back": ("   call $tk_confirm(dsent, lines, '', res, cmsg, sysmsg(11953))\n",
+                         "   call $tk_confirm(dsent, lines, '', res, cmsg, sysmsg(11953))\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n",
+                         ["Q12c"], ["q12"]),
     # 3 Nov 26: S.88 K7 - a page that binds F2 itself keeps it (the bar's rule), so the finder never opens on it; "Extend the picker" - Del offered nowhere
     "page-binds-f2": ("   call $tk_keys('add', keys, 'f5', 'read', 'reread', panes, 1)\n", "   call $tk_keys('add', keys, 'f5', 'read', 'reread', panes, 1)\n   call $tk_keys('add', keys, 'f2', 'mine', 'mine', panes, 1)\n",
                       ["Q14b", "Q14c", "Q14d"], ["q14"]),
-    "list-no-delete": ("   pk.mode<4> = 'delete'\n", "", ["Q12a", "Q12c"], ["q12"]),       # Q12b (a wrong name deletes nothing) holds either way
+    "list-no-delete": ("   pk.mode<4> = 'delete'\n", "", ["Q12a", "Q12c"], ["q12"]),       # Q12b (Cancel deletes nothing) holds either way
     # 3 Nov 26 (owner: "Move focus first"): the right click no longer moves the focus to the box under it (the menu is the focused box's, as before the answer)
     "rclick-no-focus": ("         if bx.name # '' and bx.name # pane then\n", "         if 0 then\n", ["Q14g"], ["q14"], "tk_menubar"),
 }
@@ -842,17 +846,16 @@ def section_q8():
     tp(h, "s", 1.0)
     tp(h, "q1\r", 1.5)
     T = boxtext(h)
-    arow("Q8l", "saving over a name that exists shows the box with the old record's file and asks for the name typed", "Replaces the saved query q1" in T, T[-400:])
-    tp(h, "r", 1.2)
-    tp(h, "wrong\r", 1.5)
+    arow("Q8l", "saving over a name that exists shows the box with the old record's file", "Replaces the saved query q1" in T, T[-400:])
+    # S.314 (29 Nov 26): no name is typed after Run.  Q8m was "a wrong name typed replaces nothing"; it is now Cancel's (Enter), and Q8n is Run alone
+    h.key("enter", idle=1.5)
     rec = read_rec(A2, "q1") or ""
-    arow("Q8m", "a wrong name typed replaces nothing: the record still has the two columns name~qty", rec.split("|")[3:4] == ["name~qty"] and "nothing was run" in st(h), repr((rec, st(h))))
+    arow("Q8m", "Enter (Cancel) replaces nothing: the record still has the two columns name~qty", rec.split("|")[3:4] == ["name~qty"] and "nothing was run" in st(h), repr((rec, st(h))))
     tp(h, "s", 1.0)
     tp(h, "q1\r", 1.5)
-    tp(h, "r", 1.2)
-    tp(h, "q1\r", 2.0)
+    tp(h, "r", 2.0)
     rec = read_rec(A2, "q1") or ""
-    arow("Q8n", "the name typed replaces the record: it now has the columns name~qty~region", rec.split("|")[3:4] == ["name~qty~region"] and "saved q1" in st(h), repr((rec, st(h))))
+    arow("Q8n", "Run replaces the record, and nothing asks for a name: it now has the columns name~qty~region", rec.split("|")[3:4] == ["name~qty~region"] and "saved q1" in st(h), repr((rec, st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -1013,7 +1016,7 @@ def section_q11():
 
 
 def section_q12():
-    say("\n--- Q12: delete from the saved list needs the name typed")
+    say("\n--- Q12: delete from the saved list: Cancel deletes nothing, Run deletes it (no name is typed, S.314)")
     h = page(A1)
     choose(h, "zq")
     arow("Q12", "fill01 is a saved query before the delete", read_rec(A1, "fill01") is not None and read_rec(A1, "fill01").startswith("query1"), repr(read_rec(A1, "fill01")))
@@ -1022,17 +1025,15 @@ def section_q12():
     h.key("del", idle=1.5)                          # 3 Nov 26: Del in the pick window (X typed there would only narrow the list)
     T = boxtext(h)
     arow("Q12a", "Del in the list shows the box: delete fill01 from &queries&, not a command, with Run and Cancel", "delete fill01 from &queries&" in T and "not a command" in T, T[-400:])
-    tp(h, "r", 1.2)
-    tp(h, "wrong\r", 1.8)
+    h.key("enter", idle=1.8)                        # S.314: Q12b was "a wrong name typed deletes nothing"; it is Cancel's now (Enter, the default)
     rec = read_rec(A1, "fill01")
-    arow("Q12b", "a wrong name typed deletes nothing: fill01 is still in the file", rec is not None and rec.startswith("query1"), repr(rec))
+    arow("Q12b", "Enter (Cancel) deletes nothing: fill01 is still in the file", rec is not None and rec.startswith("query1"), repr(rec))
     if "Saved queries" not in h.text():
         tp(h, "l", 1.5)
         key(h, "down", 5)
     h.key("del", idle=1.5)
-    tp(h, "r", 1.2)
-    tp(h, "fill01\r", 2.0)
-    arow("Q12c", "the right name typed deletes it: the record is gone and 99 remain; the others are untouched (fill02 and evil1 are still there)",
+    tp(h, "r", 2.0)
+    arow("Q12c", "Run deletes it, and nothing asks for a name: the record is gone and 99 remain; the others are untouched (fill02 and evil1 are still there)",
          read_rec(A1, "fill01") == "norecord" and count_q(A1) == "99" and (read_rec(A1, "fill02") or "").startswith("query1") and (read_rec(A1, "evil1") or "").startswith("query1"), repr((read_rec(A1, "fill01"), count_q(A1))))
     h.key("ctrl-q", idle=1.2)
     h.end()
@@ -1086,15 +1087,13 @@ def disk_text(path):
         return None
 
 
-def after_name(h, name, box_words, typed=None):
-    """S, the name; if a box that offers the write comes up (it must not, for a refused target) answer it Run and type the name when it asks"""
+def after_name(h, name, box_words):
+    """S, the name; if a box that offers the write comes up (it must not, for a refused target) answer it Run, the one step (S.314: no name is typed after it)"""
     tp(h, "s", 1.0)
     tp(h, name + "\r", 2.0)
     shown = until(h, lambda t: re.search(box_words, t) is not None, 3.0)
     if shown:
-        tp(h, "r", 1.5)
-        if typed:
-            tp(h, typed + "\r", 2.0)
+        tp(h, "r", 2.0)
     return shown
 
 
@@ -1113,7 +1112,7 @@ def section_q13():
     # --- zzqc: S over a bp record through the pointer
     h = page(A3, "zq")
     arow("Q13ctl2", "the page is up on the file zq for %s (the sentence box says list zq)" % A3, "The sentence" in h.text() and sentence(h) == "list zq", repr(sentence(h)))
-    box = after_name(h, "aa-sent", r"Replaces the saved query|Saves the query on the screen", typed="aa-sent")
+    box = after_name(h, "aa-sent", r"Replaces the saved query|Saves the query on the screen")
     now = disk_text(bpa)
     arow("Q13a", "S with the name of a bp record (aa-sent) while &queries& points at bp: the page refuses, shows no box that offers the write, says nothing was saved, and the bp record is unchanged on the DISK",
          (not box) and now == SENT and "nothing was saved" in st(h), repr((box, (now or "")[:40], st(h))))
@@ -1125,8 +1124,7 @@ def section_q13():
         h.key("del", idle=1.2)                                  # 3 Nov 26: Del in the pick window names the entry; the page asks its own questions
         box = until(h, lambda t: "Deletes the saved query" in t, 2.5)
         if box:
-            tp(h, "r", 1.5)
-            tp(h, "aa-sent\r", 2.0)
+            tp(h, "r", 2.0)
         now = disk_text(bpa)
         arow("Q13b", "X on aa-sent: the page refuses before any box (no 'Deletes the saved query'), says nothing was deleted, and the bp record is still on the DISK, unchanged",
              (not box) and now == SENT and "nothing was deleted" in st(h), repr((box, (now or "")[:40], st(h))))
@@ -1142,7 +1140,7 @@ def section_q13():
     box = after_name(h, "qa-one", r"Saves the query on the screen")
     rec = read_rec(A4, "qa-one") or ""
     arow("Q13ctl5", "the control: S with a new name (qa-one) offers its box, Run writes it, and the record is a saved query (query1, the file zq)", box and rec.startswith("query1|zq|list"), repr((box, rec[:40])))
-    box = after_name(h, "zz-other", r"Replaces the saved query|Saves the query on the screen", typed="zz-other")
+    box = after_name(h, "zz-other", r"Replaces the saved query|Saves the query on the screen")
     junk1 = read_rec(A4, "zz-other")
     arow("Q13c", "S over zz-other, a record whose first field is not query1: refused (no box), nothing was saved, and the record is as it was",
          (not box) and junk1 == junk0 and "nothing was saved" in st(h), repr((box, junk1, st(h))))
@@ -1152,8 +1150,7 @@ def section_q13():
     h.key("del", idle=1.2)
     box = until(h, lambda t: "Deletes the saved query" in t, 2.5)
     if box:
-        tp(h, "r", 1.5)
-        tp(h, "zz-other\r", 2.0)
+        tp(h, "r", 2.0)
     junk2 = read_rec(A4, "zz-other")
     arow("Q13d", "Del on zz-other (not a saved query): refused before any box, nothing was deleted, and the record is as it was",
          (not box) and junk2 == junk0 and "it was not changed" in st(h), repr((box, junk2, st(h))))
@@ -1161,10 +1158,9 @@ def section_q13():
     h.key("del", idle=1.2)
     box = until(h, lambda t: "Deletes the saved query" in t, 2.5)
     if box:
-        tp(h, "r", 1.5)
-        tp(h, "qa-one\r", 2.0)
+        tp(h, "r", 2.0)
     gone = read_rec(A4, "qa-one")
-    arow("Q13ctl7", "the control: Del on qa-one, a saved query, offers its box and Run with the name typed deletes it (read back: no record)", box and gone == "norecord", repr((box, gone)))
+    arow("Q13ctl7", "the control: Del on qa-one, a saved query, offers its box and Run alone deletes it (read back: no record)", box and gone == "norecord", repr((box, gone)))
     h.key("ctrl-q", idle=1.2)
     h.end()
 

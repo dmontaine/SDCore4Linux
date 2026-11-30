@@ -25,10 +25,10 @@
 #   C2      the program under the cursor in words (paths, STALE, an earlier compile, local and global lines, a subroutine's arguments); the gates line for edit gates on and off
 #   C3      B compiles: Cancel is the default (nothing compiled), a source with an error shows the compiler's lines in a report box and leaves no object, a good one is compiled
 #   C4      C catalogues privately: Cancel is the default, Run makes the entry and a SEPARATE session runs the program by its call name; a program not compiled and a record that is not a
-#           program are refused before any box; an entry of the same name in the global catalogue is named in the box and the name is asked, a wrong name does nothing
-#   C5      L catalogues locally (a VOC entry that points at the object; a separate session runs it); over a private copy the box names it and asks for the name
-#   C6      D takes an entry out: the wrong name does nothing, the right name removes the entry and leaves the compiled program; with both a private and a local entry the page asks which
-#   C7      X takes a local entry out AND deletes the compiled program: the wrong name does nothing, Cancel is the default, the right name removes both
+#           program are refused before any box; an entry of the same name in the global catalogue is named in the box (no name is typed after Run: S.314, 29 Nov 26)
+#   C5      L catalogues locally (a VOC entry that points at the object; a separate session runs it); over a private copy the box names it, and Run alone runs it
+#   C6      D takes an entry out: Run removes the entry and leaves the compiled program; with both a private and a local entry the page asks which
+#   C7      X takes a local entry out AND deletes the compiled program: Cancel is the default, Run removes both
 #   C8      names the page does not give to a command ($odd), an option word of the verbs (local) and an include record are refused with the reason and no box opens
 #   C9      B on a stale program makes it current
 #   C10     an account with the edit gates off: the gate line says off, the box warns, and the verbs' own refusal is the status line; nothing is made, removed or compiled
@@ -75,10 +75,15 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_catalog, new text, the row ids that must fail and no others, the sections that run)
-    "decat-no-typed-name": ("call $tk_confirm(sent, lines, lid, res, cmsg)", "call $tk_confirm(sent, lines, '', res, cmsg)", ["C7"], ["decat"]),
+    # S.314 (29 Nov 26): no name is typed after Run.  The two name mutants bring a name step back the way a person would meet it: Run alone runs nothing
+    "decat-name-back": ("D would take only the entry out.'\n   gosub gate.line\n   call $tk_confirm(sent, lines, '', res, cmsg)\n",
+                        "D would take only the entry out.'\n   gosub gate.line\n   call $tk_confirm(sent, lines, '', res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n",
+                        ["C7"], ["decat"]),
     "delcat-always-local": ("sent = 'delete.catalog ' : cname : (if which = 2 then ' local' else '')", "sent = 'delete.catalog ' : cname : ' local'", ["C6"], ["del"]),
     "no-page-name-check": ("   fn = pfile\n   gosub check.name\n   ok1 = okname\n   fn = pname\n   gosub check.name\n", "   ok1 = @true\n   okname = @true\n", ["C8"], ["names"]),
-    "cat-no-typed-name": ("typed.name = (if others # '' then pname else '')", "typed.name = ''", ["C5"], ["catothers"]),
+    "cat-others-name-back": ("change(others, @fm, ', ') : '.'\n   end\n   gosub gate.line\n   call $tk_confirm(sent, lines, '', res, cmsg)\n",
+                             "change(others, @fm, ', ') : '.'\n   end\n   gosub gate.line\n   call $tk_confirm(sent, lines, '', res, cmsg)\n   if others # '' and res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n",
+                             ["C5"], ["catothers"]),
     "dup-by-path": ("locate sname in locid<1> setting lq else lq = 0", "lq = 0", ["C13"], ["dup"]),
     "decat-outside-open": ("   if rtype<mk> # 'p' and (rpath<mk> = '' or not(kernel(K$PATH.OK, rpath<mk>))) then", "   if 0 then", ["C13"], ["dup"]),
     "stale-inverted": ("mstate = (if msm + 0 > mom + 0 then 'stale' else 'current')", "mstate = (if msm + 0 < mom + 0 then 'stale' else 'current')", ["C1", "C2", "C9"], ["list", "stale"]),
@@ -334,11 +339,10 @@ def back(h):
     return until(h, lambda t: "The program under the cursor" in t and "Run this command?" not in t)
 
 
-def run_with_name(h, key, name, wait=None):
-    """key, Run, the name typed"""
+def run_box(h, key, wait=None):
+    """key, Run: the one step (S.314, 29 Nov 26: no name is typed after it)"""
     h.typed(key, idle=1.3)
-    h.typed("r", idle=1.2)
-    h.typed(name + "\r", idle=2.5)
+    h.typed("r", idle=2.5)
     if wait:
         until(h, wait, 15.0)
 
@@ -462,7 +466,7 @@ def section_cat():
     h.typed("c", idle=1.5)
     T = boxtext(h)
     arow("C4a", "C shows the exact command, says it copies the compiled program into the private catalogue, and asks for no typed name (nothing else is taken out)",
-         "catalog bp zznew no.query" in T and "private catalog" in T and "Run" in T and "That is why the name is asked for" not in T, T[-500:])
+         "catalog bp zznew no.query" in T and "private catalog" in T and "Run" in T and "That is why the name is asked for" not in T, T[-500:])     # stale-ok (S.314: the old text must be gone)
     h.key("enter", idle=1.5)
     arow("C4b", "Enter is Cancel: nothing is catalogued (no record in the cat file)", not has_cat(A1, "zznew"), st(h))
     h.typed("c", idle=1.3)
@@ -484,26 +488,24 @@ def section_cat():
     filt(h, "zzglob")
     h.typed("c", idle=1.5)
     T = boxtext(h)
-    arow("C4f", "C on zzglob: the box names the global entry that no.query would take out of the other catalogue and says that is why the name is asked for",
-         "catalog bp zzglob no.query" in T and "the global entry zzglob" in T and "That is why the name is asked for" in T, T[-700:])
-    h.typed("r", idle=1.3)
-    h.typed("wrong\r", idle=2.0)
-    arow("C4g", "...the wrong name typed does nothing: the global entry is still there and no private copy was made", gcat_has("zzglob") and not has_cat(A1, "zzglob"), st(h))
-    h.typed("c", idle=1.3)
+    arow("C4f", "C on zzglob: the box names the global entry that no.query would take out of the other catalogue, and asks for no name (S.314)",
+         "catalog bp zzglob no.query" in T and "the global entry zzglob" in T and "That is why the name is asked for" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
+    # C4g (a wrong name typed does nothing) went with the name step (S.314): there is no name to get wrong, and C4c shows Run running at once.  zzglob is not run here:
+    # the global entry must stay for C4h
     h.key("enter", idle=1.5)
-    arow("C4h", "...and Cancel does nothing either", gcat_has("zzglob") and not has_cat(A1, "zzglob"), st(h))
+    arow("C4h", "...Enter is Cancel: nothing is done (the global entry is still there and no private copy was made)", gcat_has("zzglob") and not has_cat(A1, "zzglob"), st(h))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
 
 def section_catothers():
-    say("\n--- C5: L catalogues locally; the name is asked when another entry would go")
+    say("\n--- C5: L catalogues locally; the box names another entry that would go, and Run is the one step")
     h = page(A1)
     filt(h, "zznloc")
     h.typed("l", idle=1.5)
     T = boxtext(h)
     arow("C5a", "L shows catalog bp zznloc local no.query, says it makes a VOC entry that points at the compiled program, and asks for no name", "catalog bp zznloc local no.query" in T and "VOC entry" in T
-         and "That is why the name is asked for" not in T, T[-500:])
+         and "That is why the name is asked for" not in T, T[-500:])     # stale-ok (S.314: the old text must be gone)
     h.typed("r", idle=1.0)
     until(h, lambda t: "added to local catalog" in st(h), 15.0)
     v = vocq(A1, ["zznloc"]).get("zznloc")
@@ -513,16 +515,15 @@ def section_catothers():
     filt(h, "zzolder")
     h.typed("l", idle=1.5)
     T = boxtext(h)
-    arow("C5c", "L on zzolder, which has a private copy: the box says no.query takes the private copy out without asking, and that is why the name is asked for",
-         "catalog bp zzolder local no.query" in T and "the private copy of zzolder" in T and "That is why the name is asked for" in T, T[-700:])
-    h.typed("r", idle=1.3)
-    h.typed("wrong\r", idle=2.0)
-    v = vocq(A1, ["zzolder"]).get("zzolder")
-    arow("C5", "...the wrong name typed does nothing: the private copy is still a record of the cat file and the VOC has no zzolder", has_cat(A1, "zzolder") and v is None, repr((has_cat(A1, "zzolder"), v, st(h))))
-    run_with_name(h, "l", "zzolder", lambda t: not has_cat(A1, "zzolder"))
+    arow("C5c", "L on zzolder, which has a private copy: the box says no.query takes the private copy out without asking, and asks for no name (S.314)",
+         "catalog bp zzolder local no.query" in T and "the private copy of zzolder" in T and "That is why the name is asked for" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
+    # S.314 (29 Nov 26): the old C5 (a wrong name typed does nothing) and C5d (the right name typed) are one row: Run in C5c's box runs it, and nothing asks for a name
+    h.typed("r", idle=2.5)
+    until(h, lambda t: not has_cat(A1, "zzolder"), 15.0)
     h.s._pump(1.0)
     v = vocq(A1, ["zzolder"]).get("zzolder")
-    arow("C5d", "...the right name typed: the VOC has the local entry, the private copy is gone from the disk, and the compiled program stays", v is not None and v[:2] == ("V", "CS") and not has_cat(A1, "zzolder") and has_obj(A1, "zzolder"), repr((v, st(h))))
+    arow("C5", "...Run, and nothing asks for a name: the VOC has the local entry, the private copy is gone from the disk, and the compiled program stays",
+         v is not None and v[:2] == ("V", "CS") and not has_cat(A1, "zzolder") and has_obj(A1, "zzolder"), repr((v, has_cat(A1, "zzolder"), st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -534,13 +535,12 @@ def section_del():
     h.typed("d", idle=1.5)
     T = boxtext(h)
     arow("C6a", "D on a program with a private copy only: the box shows delete.catalog zzcur and says the compiled program stays", "delete.catalog zzcur" in T and "private catalog" in T and "stays" in T, T[-500:])
-    h.typed("r", idle=1.3)
-    h.typed("wrong\r", idle=2.0)
-    arow("C6b", "...the wrong name typed does nothing: the private copy is still a record of the cat file", has_cat(A1, "zzcur"), st(h))
-    run_with_name(h, "d", "zzcur", lambda t: not has_cat(A1, "zzcur"))
+    # C6b (a wrong name typed does nothing) went with the name step (S.314): Run in C6a's box runs it
+    h.typed("r", idle=2.5)
+    until(h, lambda t: not has_cat(A1, "zzcur"), 15.0)
     h.s._pump(1.0)
     tb, order = table(h)
-    arow("C6c", "...the right name typed: the private copy is gone, the compiled program is still in bp.out, and the row no longer says private", not has_cat(A1, "zzcur") and has_obj(A1, "zzcur") and tb.get("bp/zzcur", {}).get("cat") == "", repr((tb.get("bp/zzcur"), st(h))))
+    arow("C6c", "...Run, and nothing asks for a name: the private copy is gone, the compiled program is still in bp.out, and the row no longer says private", not has_cat(A1, "zzcur") and has_obj(A1, "zzcur") and tb.get("bp/zzcur", {}).get("cat") == "", repr((tb.get("bp/zzcur"), st(h))))
     h.key("esc", idle=1.0)
     filt(h, "zzboth")
     h.typed("d", idle=1.5)
@@ -549,11 +549,10 @@ def section_del():
     h.typed("p", idle=1.5)
     T = boxtext(h)
     arow("C6e", "...Private: the box shows delete.catalog zzboth (no local word)", "delete.catalog zzboth" in T and "delete.catalog zzboth local" not in T, T[-400:])
-    h.typed("r", idle=1.3)
-    h.typed("zzboth\r", idle=3.0)
+    h.typed("r", idle=3.0)
     until(h, lambda t: not has_cat(A1, "zzboth"), 10.0)
     v = vocq(A1, ["zzboth"]).get("zzboth")
-    arow("C6f", "...the right name typed: the private copy is gone and the local entry is still in the VOC", not has_cat(A1, "zzboth") and v is not None and v[:2] == ("V", "CS"), repr((has_cat(A1, "zzboth"), v, st(h))))
+    arow("C6f", "...Run, and nothing asks for a name: the private copy is gone and the local entry is still in the VOC", not has_cat(A1, "zzboth") and v is not None and v[:2] == ("V", "CS"), repr((has_cat(A1, "zzboth"), v, st(h))))
     h.typed("d", idle=1.5)
     T = boxtext(h)
     arow("C6g", "D again: only the local entry is left, so there is no question; the box shows delete.catalog zzboth local", "Which entry" not in T and "delete.catalog zzboth local" in T, T[-400:])
@@ -565,11 +564,10 @@ def section_del():
     h.typed("d", idle=1.5)
     T = boxtext(h)
     arow("C6i", "D on the private entry no program accounts for: delete.catalog zzorph", "delete.catalog zzorph" in T, T[-400:])
-    h.typed("r", idle=1.3)
-    h.typed("zzorph\r", idle=3.0)
+    h.typed("r", idle=3.0)
     until(h, lambda t: not has_cat(A1, "zzorph"), 10.0)
     tb, order = table(h)
-    arow("C6j", "...the right name typed: the record is gone from the cat file and the row is gone from the list", not has_cat(A1, "zzorph") and "(private)/zzorph" not in order, repr((has_cat(A1, "zzorph"), order, st(h))))
+    arow("C6j", "...Run: the record is gone from the cat file and the row is gone from the list", not has_cat(A1, "zzorph") and "(private)/zzorph" not in order, repr((has_cat(A1, "zzorph"), order, st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -581,19 +579,15 @@ def section_decat():
     h.typed("x", idle=1.5)
     T = boxtext(h)
     arow("C7a", "X on zzloc: the box shows decatalog zzloc and says it deletes the compiled program too, naming its path", "decatalog zzloc" in T and "AND deletes the compiled program" in T and "/bp.out/zzloc" in T, T[-600:])
-    h.typed("r", idle=1.3)
-    h.typed("wrong\r", idle=2.0)
-    v = vocq(A1, ["zzloc"]).get("zzloc")
-    arow("C7b", "...the wrong name typed does nothing: the VOC entry and the compiled program are both still there", v is not None and v[:2] == ("V", "CS") and has_obj(A1, "zzloc"), repr((v, st(h))))
-    h.typed("x", idle=1.5)
+    # C7b (a wrong name typed does nothing) went with the name step (S.314): C7a's box is answered with Enter (Cancel), then X and Run run it
     h.key("enter", idle=1.5)
     v = vocq(A1, ["zzloc"]).get("zzloc")
-    arow("C7c", "X and Enter (Cancel is the default): nothing is removed", v is not None and has_obj(A1, "zzloc"), repr(v))
-    run_with_name(h, "x", "zzloc", lambda t: not has_obj(A1, "zzloc"))
+    arow("C7c", "Enter in that box (Cancel is the default): nothing is removed", v is not None and v[:2] == ("V", "CS") and has_obj(A1, "zzloc"), repr((v, st(h))))
+    run_box(h, "x", lambda t: not has_obj(A1, "zzloc"))
     h.s._pump(1.0)
     v = vocq(A1, ["zzloc"]).get("zzloc")
     tb, order = table(h)
-    arow("C7", "the right name typed: the VOC entry is gone AND the compiled program is gone from bp.out, the source stays, and the row says not compiled and not cataloged",
+    arow("C7", "X and Run, and nothing asks for a name: the VOC entry is gone AND the compiled program is gone from bp.out, the source stays, and the row says not compiled and not cataloged",
          v is None and not has_obj(A1, "zzloc") and os.path.exists(os.path.join(acct_dir(A1), "bp", "zzloc")) and tb.get("bp/zzloc", {}).get("comp") == "" and tb.get("bp/zzloc", {}).get("cat") == "",
          repr((v, tb.get("bp/zzloc"), st(h))))
     h.key("esc", idle=1.0)
@@ -605,11 +599,10 @@ def section_decat():
     h.typed("x", idle=1.5)
     T = boxtext(h)
     arow("C7e", "X on the local entry whose object is not there: the box shows decatalog zzlorph", "decatalog zzlorph" in T, T[-400:])
-    h.typed("r", idle=1.3)
-    h.typed("zzlorph\r", idle=3.0)
+    h.typed("r", idle=3.0)
     until(h, lambda t: "(local)/zzlorph" not in table(h)[1], 10.0)
     v = vocq(A1, ["zzlorph"]).get("zzlorph")
-    arow("C7f", "...the right name typed: the VOC entry is gone (the verb says it cannot delete the object, which was never there) and the row is gone from the list", v is None and "(local)/zzlorph" not in table(h)[1], repr((v, st(h))))
+    arow("C7f", "...Run: the VOC entry is gone (the verb says it cannot delete the object, which was never there) and the row is gone from the list", v is None and "(local)/zzlorph" not in table(h)[1], repr((v, st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 
@@ -642,12 +635,12 @@ def section_dup():
     tb, order = table(h)
     h.typed("c", idle=1.5)
     T = boxtext(h)
-    arow("C13a", "C on bp/zzdup, when the local entry called zzdup points at util.bp's program: the box says so (the local entry zzdup, it points at another program) and asks for the name, because the verb would take it out by name",
-         order[:1] == ["bp/zzdup"] and "catalog bp zzdup no.query" in T and "the local entry zzdup (it points at another program)" in T and "That is why the name is asked for" in T, repr((order, T[-600:])))
-    h.typed("r", idle=1.3)
-    h.typed("wrong\r", idle=2.0)
+    arow("C13a", "C on bp/zzdup, when the local entry called zzdup points at util.bp's program: the box says so (the local entry zzdup, it points at another program), because the verb would take it out by name; no name is asked for (S.314)",
+         order[:1] == ["bp/zzdup"] and "catalog bp zzdup no.query" in T and "the local entry zzdup (it points at another program)" in T and "That is why the name is asked for" not in T, repr((order, T[-600:])))     # stale-ok (S.314: the old text must be gone)
+    # S.314: no name is typed after Run any more, so the box is left with Esc (Run running at once is C4c's, C5's and C6c's)
+    h.key("esc", idle=2.0)
     v = vocq(A3, ["zzdup"]).get("zzdup")
-    arow("C13b", "...the wrong name typed does nothing: the local entry is still there, still pointing at util.bp's program, and there is no private copy", v is not None and v[:2] == ("V", "CS") and v[2].endswith("/util.bp.out/zzdup") and not has_cat(A3, "zzdup"), repr((v, has_cat(A3, "zzdup"), st(h))))
+    arow("C13b", "...Esc does nothing: the local entry is still there, still pointing at util.bp's program, and there is no private copy", v is not None and v[:2] == ("V", "CS") and v[2].endswith("/util.bp.out/zzdup") and not has_cat(A3, "zzdup"), repr((v, has_cat(A3, "zzdup"), st(h))))
     h.key("esc", idle=1.0)
     filt(h, "zzoutl")
     h.typed("x", idle=1.5)
@@ -734,13 +727,13 @@ def section_off():
     arow("C10c", "C on the compiled zzoff: the verb refuses and no record was made in the cat file", "bp.edit" in st(h) and not has_cat(A2, "zzoff"), repr(st(h)))
     h.key("esc", idle=1.0)
     filt(h, "zzoffc")
-    run_with_name(h, "d", "zzoffc", lambda t: "bp.edit" in st(h))
-    arow("C10d", "D on the private entry zzoffc, the name typed: the verb refuses and the entry is still a record of the cat file", "bp.edit" in st(h) and has_cat(A2, "zzoffc"), repr(st(h)))
+    run_box(h, "d", lambda t: "bp.edit" in st(h))
+    arow("C10d", "D on the private entry zzoffc and Run: the verb refuses and the entry is still a record of the cat file", "bp.edit" in st(h) and has_cat(A2, "zzoffc"), repr(st(h)))
     h.key("esc", idle=1.0)
     filt(h, "zzoffl")
-    run_with_name(h, "x", "zzoffl", lambda t: "bp.edit" in st(h))
+    run_box(h, "x", lambda t: "bp.edit" in st(h))
     v = vocq(A2, ["zzoffl"]).get("zzoffl")
-    arow("C10e", "X on the local entry zzoffl, the name typed: the verb refuses and both the VOC entry and the compiled program are still there", "bp.edit" in st(h) and v is not None and has_obj(A2, "zzoffl"), repr((st(h), v)))
+    arow("C10e", "X on the local entry zzoffl and Run: the verb refuses and both the VOC entry and the compiled program are still there", "bp.edit" in st(h) and v is not None and has_obj(A2, "zzoffl"), repr((st(h), v)))
     h.key("ctrl-q", idle=1.2)
     h.end()
 

@@ -14,11 +14,11 @@
 #
 # WHAT A SANDBOX CANNOT DO.  Changing a door opens a socket unit and a firewall rule as root, and SET.SERVER's connect step needs a server to dial: no row here shows a door opened or a
 # key trusted (those are witness rows on a real install).  What the rows do show: the page's lists are SD's own; every guard refuses before a box; every box is what the page says it is,
-# a door turned ON wants OPEN typed and a wrong word runs nothing, Cancel runs nothing; the sentence the page builds is the one the verb receives; the delete really removes one definition.
+# a door turned ON shows its box (no word is typed after Run, S.314) and Cancel runs nothing; the sentence the page builds is the one the verb receives; the delete really removes one definition.
 #
 #   R0   an ordinary account has no tool.remote; a VOC entry that points at the program gets the page's own refusal
 #   R1   the page opens: one audit line; the doors' first lines are the verbs'; the doors view lists the verbs' words
-#   R2   A and S: a bad word is refused before a box; local shows its sentence; on wants OPEN typed (a wrong word runs nothing); Esc runs nothing
+#   R2   A and S: a bad word is refused before a box; local shows its sentence; on shows its box; Esc runs nothing
 #   R3   the routes view: one row for each USER account (a Python reader of the register), the NET gate, and the doors the account's Linux user's REAL groups give (17 Nov 26: none
 #        for a user that does not exist; zzme's user is whoever runs this, judged against that user's groups, so the row no longer depends on what the host's user is in)
 #   R4   the servers view: the rows are LIST.SERVERS's; X shows 'delete.server', Esc runs nothing, Run removes exactly that definition (LIST.SERVERS afterwards)
@@ -30,7 +30,7 @@
 #        where the sandbox user could sudo the helper they would really open or shut ssh for sdsys
 #   local (S.267, 18 Nov 26; run before R7) the sdsys view's two fields, Local ssh users and Local API users: each shows the helper's words or, in a sandbox (no root helper),
 #        'not read: ' and the verb's first line, without the page failing; Up / Down choose the list X and U act on; U refuses a bad name in 14184's words, shows the add sentence
-#        and 14179 / 14180 in a box, and a WRONG name typed again runs nothing; Esc runs nothing; C shows the clear sentence; the keys do nothing on another view.  NOTHING IS
+#        and 14179 / 14180 in a box (no name is typed after Run, S.314); Esc runs nothing; C shows the clear sentence; the keys do nothing on another view.  NOTHING IS
 #        RUN: no add, remove or clear (on a machine where the sandbox user could sudo the helper they would really change the lists).  NOT HELD: a real add / remove / clear,
 #        a list read, X's pick of real names, the helper's refusal of a real name (the VM witness).
 #   --only=NAME[,NAME] (18 Nov 26) runs the build, the fixtures and R1 (which opens the page), then only the sections named: r0 r2 r3 r4 r5 r6 r8 local r7.
@@ -85,7 +85,8 @@ end
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_remote, new text, the row ids that must fail and no others, the last section run)
-    "on-needs-no-word": ("      case aw = 'on'\n         typed = 'open'", "      case aw = 'on'\n         typed = ''", ["R2"], "R2"),
+    # on-needs-no-word went with the word open (S.314, 29 Nov 26: no word is typed after Run).  A mutant that brings the word back is seen only after Run, and no row here
+    # presses Run on a door turned ON (where the sandbox user could sudo the helper it would really open it), so no row could kill it
     "delete-first-server": ("   d = defs<ci>\n   word = d<1, 1>\n   gosub plain.word", "   d = defs<1>\n   word = d<1, 1>\n   gosub plain.word", ["R4"], "R4"),
     "port-unchecked": ("(s.port + 0) > 65535", "(s.port + 0) > 99999", ["R5"], "R5"),
 }
@@ -285,9 +286,9 @@ def section_r2(p):
     p.key("enter", 1.2)
     T = norm(p.text())
     arow("R2c", "A with on shows 'remote.api on', says it listens on EVERY address and opens the firewall, in a box", box_open(p) and "remote.api on" in T and "EVERY address" in T, T[-500:])
-    p.h.typed("r", idle=1.5)
-    p.h.typed("opne\r", idle=1.5)
-    arow("R2d", "Run asks for the word open (S.244 (5): shown in lower case); a wrong word runs nothing: the status line says so and the audit trail has no remote.api line", "open" in st(p) and "OPEN" not in st(p) and "ran (status" not in st(p) and not [ln for ln in audit_lines()[a0:] if "remote.api" in ln], st(p))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step, so Run here would really turn the door on where the helper can be reached; the box is left with Esc
+    p.key("esc", 1.2)
+    arow("R2d", "Esc in the on box runs nothing: the status line says so and the audit trail has no remote.api line", "nothing was run" in st(p) and "ran (status" not in st(p) and not [ln for ln in audit_lines()[a0:] if "remote.api" in ln], st(p))
     p.key("s", 1.2)
     T = norm(p.text())
     p.key("esc", 1.0)
@@ -492,8 +493,8 @@ def section_r8(p):
     a0 = len(audit_lines())
     p.key("o", 1.5)
     T = norm(p.text())
-    arow("R8d", "O shows 'remote.sdsys on' in a box that says sdsys can then sign in with its password, that nothing else stands between the network and the administrator, and wants a word typed",
-         box_open(p) and "remote.sdsys on" in T and "password" in T and "word open typed" in T, T[-500:])
+    arow("R8d", "O shows 'remote.sdsys on' in a box that says sdsys can then sign in with its password, that nothing else stands between the network and the administrator, and wants no word typed (S.314)",
+         box_open(p) and "remote.sdsys on" in T and "password" in T and "word open typed" not in T, T[-500:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     p.key("f", 1.5)
     T = norm(p.text())
@@ -557,14 +558,8 @@ def section_local(p):
     T = norm(p.text())
     arow("L4", "U with a good name shows 'local.sdsys ssh add zzlocal no.query' in a box with Run and Cancel that says what listing means (14179: the administrator, ssh -t zzlocal@localhost sd-sdsys)",
          box_open(p) and "local.sdsys ssh add zzlocal no.query" in T and "administrator" in T and "zzlocal@localhost" in T, T[-600:])
-    p.key("r", 1.5)
-    T = norm(p.text())
-    wants = "zzlocal" in T
-    p.ask("zzother")
-    s = st(p)
-    arow("L5", "Run asks for the name typed again; a different name runs nothing (11810 names the name asked for)", wants and "nothing was run" in s and "zzlocal" in s, repr((wants, s)))
-    p.key("u", 1.5)
-    p.ask("zzlocal")
+    # L5 (Run asks for the name typed again; a different name runs nothing) went with the name step (S.314, 29 Nov 26): Run is the one step, and NOTHING is run in this
+    # section, so L4's box is left with Esc (L6)
     p.key("esc", 1.2)
     s = st(p)
     arow("L6", "Esc (Cancel) at the add box runs nothing", "nothing was run" in s and not box_open(p), s)

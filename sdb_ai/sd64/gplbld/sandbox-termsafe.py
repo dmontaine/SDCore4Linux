@@ -13,6 +13,7 @@
 # 28 Oct 26 dm  New (S.88 Phase 0).  Written from the probes of the Opus evaluation (Opus_TUI_Evidence/rt2: probe_lib, probe_pages, probe_e2).
 # 28 Oct 26 dm  S.88 phase 2 (written, not run): section D4 - the break key after an abort inside a toolkit app and after SED, and HOME after a refused tile command (plan 2.5, 2.6).
 # 28 Oct 26 dm  TUI phase 2 review (written, not run): D4d0 - a tile command that aborts waits for Enter before HOME is drawn again, and D4d presses it.
+# 29 Nov 26 dm  S.314 ("drop the typed names"): S2 and S4 type no name or id after Run (the box's Run is the one step). Written, not run.
 # END-HISTORY
 #
 # WHAT IT HOLDS, row by row (the id is the plan's; the phase is the plan's phase whose change makes the row pass):
@@ -592,8 +593,7 @@ def section_query():
     R.row("S2-ctl4 S asks for a name for the query", "Save the query" in T, T[-300:])
     send(h, "aa-sent\r", idle=1.5, label="the name aa-sent, which is an existing bp record")
     if until(h, lambda t: "Replaces the saved query" in t, 3.0):
-        send(h, "r", idle=1.2, label="Run")
-        send(h, "aa-sent\r", idle=2.0, label="the name typed again")
+        send(h, "r", idle=2.0, label="Run (the one step: since S.314 no name is typed after it)")
     else:
         say("    no box 'Replaces the saved query' on the screen: the page did not offer the write (screen tail %r)" % [l.strip()[:80] for l in h.lines() if l.strip()][-3:])
     waitfor(h, 1.5)
@@ -608,8 +608,7 @@ def section_query():
     if "aa-sent" in T and deleted_before:
         send(h, "x", idle=1.2, label="X (delete the record under the cursor)")
         if until(h, lambda t: "Deletes the saved query" in t, 3.0):
-            send(h, "r", idle=1.2, label="Run")
-            send(h, "aa-sent\r", idle=2.0, label="the name typed")
+            send(h, "r", idle=2.0, label="Run (the one step: since S.314 no name is typed after it)")
         else:
             say("    no box 'Deletes the saved query' on the screen: the page did not offer the delete")
         waitfor(h, 1.5)
@@ -697,18 +696,17 @@ def section_vocall():
     R.row("S4-ctl0 the fixture VOC holds the entry `all` and the ordinary sentence zzsent (read from the disk by the administrator)", n0 is not None and ex0 == 1 and any("VW done" in l for l in out), "count=%s all=%s out=%r" % (n0, ex0, out[-3:]))
     if n0 is None or ex0 != 1:
         return
-    # control: D on an ordinary entry asks, and deletes after Run with the id typed
+    # control: D on an ordinary entry asks, and deletes after Run (S.314: no id is typed after it)
     h = open_h(account=TV)
     send(h, "tool.voc\r", idle=3.5, label="tool.voc")
     vfilter(h, "zzsent")
     send(h, "d", idle=1.5, label="D")
     T = re.sub(r"[|\s]+", " ", h.text())
     R.row("S4-ctl1 D on an ordinary entry shows the box 'delete voc zzsent' with Run and Cancel", "delete voc zzsent" in T and "Run" in T and "Cancel" in T, T[-300:])
-    send(h, "r", idle=1.2, label="Run")
-    send(h, "zzsent\r", idle=2.0, label="the id typed")
+    send(h, "r", idle=2.0, label="Run")
     until(h, lambda t: "zzsent" not in "\n".join(vtable(h)))
     n1, _ = voc_state(TV)
-    R.row("S4-ctl2 Run with the id typed deletes the ordinary entry: the count falls by exactly one (disk)", n1 == n0 - 1, "before %s after %s" % (n0, n1))
+    R.row("S4-ctl2 Run alone deletes the ordinary entry: the count falls by exactly one (disk)", n1 == n0 - 1, "before %s after %s" % (n0, n1))
     send(h, CTRL_Q, idle=1.2, label="Ctrl-Q")
     h.end()
     n0, _ = voc_state(TV)
@@ -740,8 +738,7 @@ def section_vocall():
     R.row("S4a D on `all` is refused by the page: no box offering the command 'delete voc all' (status line: %r)" % h.line(40)[:90], not offered and h.line(40) != before_status,
           "the page offers 'delete voc all' with Run and Cancel" if offered else "no box, but the status line did not change: %r" % h.line(40), phase=2)
     if offered:
-        send(h, "r", idle=1.5, label="Run (the page's confirm sequence; a fixture VOC)")
-        send(h, "all\r", idle=3.0, label="the id typed (no y is ever sent)")
+        send(h, "r", idle=3.0, label="Run (the page's confirm sequence, one step since S.314; a fixture VOC; no y is ever sent)")
         waitfor(h, 3.0)
         say("    the screen after Run: %r" % [l.strip()[:100] for l in h.lines() if l.strip()][-4:])
     n2, ex2 = voc_state(TV)

@@ -26,7 +26,7 @@
 #        every record, a saved list (a name twice is taken once), a file that another session deleted (the select's own words, not a count)
 #   B3   the operations: what is refused (a non-number, attribute 0, 1000, a copy onto itself), a D item picked by name, the closed set
 #   B4   the DRY RUN writes nothing (records and modification times) and says how many it selected, would change, would leave, could not work out; an edit makes it stale
-#   B5   APPLY: the undo file is made through a box, Cancel is the default everywhere, the wrong name changes nothing, the right name changes exactly the records the dry run named,
+#   B5   APPLY: the undo file is made through a box, Cancel is the default everywhere, Run alone (no name typed, S.314) changes exactly the records the dry run named,
 #        one audit line, the undo records hold the old records, the dry run is spent
 #   B6   UNDO: Cancel changes nothing, a record changed since is left alone, the others come back, the header says undone
 #   B7   every operation of the closed set on seven records, and the undo that brings the old records back byte for byte
@@ -778,19 +778,14 @@ def section_b4_b6():
          and 'replace text on attribute 4: "open" with "ready"' in T and "&bulk.undo&" in T and "audit" in T, T[-600:])
     p.key("enter", idle=1.5)
     arow("B5c", "Enter is Cancel again: nothing is applied", dump_file(A1, "cust") == ORIG and "nothing was run" in p.st(), repr((p.st(), dump_file(A1, "cust"))))
-    p.typed("a", idle=1.5)
-    p.typed("r", idle=1.5)
-    p.typed("wrong\r", idle=2.0)
-    arow("B5d", "A, Run, and the WRONG file name typed: nothing is applied (a separate session reads every record as it was) and the page says which name was asked for",
-         dump_file(A1, "cust") == ORIG and "cust" in p.st() and "nothing was run" in p.st(), repr((p.st(), dump_file(A1, "cust"))))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): B5d (A, Run and the WRONG file name typed applies nothing) went with the name step; Run alone applies (B5e)
     off = audit_off()
     p.typed("a", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Applied to cust" in t)
     exp = expect(EXP_PARIS_6)
     got = dump_file(A1, "cust")
-    arow("B5e", "A, Run, the right name: EXACTLY the two records the dry run named are changed (c1 and c3, as the preview said) and the other five - c6 whose amt is text included - are byte for byte as they were", got == exp, repr(got))
+    arow("B5e", "A, Run, and nothing asks for a name: EXACTLY the two records the dry run named are changed (c1 and c3, as the preview said) and the other five - c6 whose amt is text included - are byte for byte as they were", got == exp, repr(got))
     a29 = p.result(29)
     arow("B5f", "the Result box says: 2 to change, 2 changed, 0 skipped (locked), 0 skipped (not as read), 0 errors", a29.startswith("Applied to cust: 2 to change, 2 changed, 0 skipped (locked by another session), 0 skipped (not as the dry run read them), 0 errors."), repr(a29))
     au = audit_new(off)
@@ -813,11 +808,10 @@ def section_b4_b6():
     arow("B6a", "Enter is Cancel: nothing is put back", dump_file(A1, "cust") == mid and mid["c3"][2] == "99", repr(dump_file(A1, "cust")))
     p.typed("u", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Undo of the last run" in t)
     got = dump_file(A1, "cust")
     exp2 = expect({"c3": ["Carol-ok", "Paris", "99", "closed"]})
-    arow("B6b", "U, Run, the name: c1 is put back exactly as it was; c3, which another session changed since the run (amt 99), is LEFT ALONE; nothing else moved", got == exp2, repr(got))
+    arow("B6b", "U, Run (no name is typed, S.314): c1 is put back exactly as it was; c3, which another session changed since the run (amt 99), is LEFT ALONE; nothing else moved", got == exp2, repr(got))
     a29 = p.result(29)
     arow("B6c", "the Result box says: 1 put back, 1 left (changed since), 0 gone, 0 locked, 0 errors", a29.startswith("Undo of the last run on cust: 1 put back, 1 left (changed since), 0 left (gone), 0 skipped (locked), 0 errors."), repr(a29))
     ud = dump_file(A1, "&bulk.undo&") or {}
@@ -852,7 +846,6 @@ def section_b7():
          p.result(28).startswith("Dry run of cust: 7 selected, 5 would change, 0 would stay as they are, 2 cannot be worked out, 0 not found.") and dump_file(A1, "cust") == ORIG, repr((p.result(28), p.op_rows()[:7])))
     p.typed("a", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Applied to cust" in t)
     exp = expect({
         "c1": ["ALICE", "paris", "7.5", "yy-open", "new", "ALICE"],
@@ -866,7 +859,6 @@ def section_b7():
          got == exp, repr(got))
     p.typed("u", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Undo of the last run" in t)
     got = dump_file(A1, "cust")
     arow("B7b", "U: all five records are back exactly as they were - the fields past the old end of the record included", got == ORIG and p.result(29).startswith("Undo of the last run on cust: 5 put back, 0 left (changed since)"), repr((got, p.result(29))))
@@ -886,7 +878,6 @@ def section_b7():
     arow("B7c", "status equal to new, replace 'ew' with nothing in 4 and null in 2: the dry run says 1 selected and 1 would change", p.result(28).startswith("Dry run of cust: 1 selected, 1 would change"), repr(p.result(28)))
     p.typed("a", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Applied to cust" in t)
     got = dump_file(A1, "cust")
     arow("B7d", "c7 is Gina, nothing, nothing, n: 'new' lost its 'ew' (replace with nothing) and the city is null - and no other record moved", got == expect({"c7": ["Gina", "", "", "n"]}), repr(got))
@@ -919,7 +910,6 @@ def section_b8():
     off = audit_off()
     p.typed("a", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Applied to cust" in t, 30)
     got = dump_file(A1, "cust")
     exp = {k: list(v) for k, v in ORIG.items()}
@@ -952,7 +942,6 @@ def section_b9():
     mid = dump_file(A1, "cust")
     p.typed("a", idle=1.5)
     p.typed("r", idle=1.5)
-    p.typed("cust\r", idle=1.0)
     p.until(lambda t: "Applied to cust" in t)
     got = dump_file(A1, "cust")
     exp = expect({"c1": ["Alice", "Paris", "10", "z"], "c3": ["Carol", "Paris", "77", "closed"], "c6": ["Frank", "Paris", "abc", "z"]})
@@ -1011,7 +1000,6 @@ def section_b11():
         T = norm(p.text())
         if re.search(r"Run this command|Update these records|Put these records back", T):                                   # only a page that did not refuse (a mutant) has a box: answer it, so that the evidence is the disk
             p.typed("r", idle=1.5)
-            p.typed("cust\r", idle=1.0)
             p.until(lambda t: "Applied to cust" in t or "cannot be written" in t, 25)
         p.quit()
         return T
@@ -1047,7 +1035,8 @@ def section_b11():
 MUTANTS = {
     "stale-dry-run-accepted": ([("   gosub drop.dry\n   gosub draw.all\n   return\n\n* X in the Operations list", "   gosub draw.all\n   return\n\n* X in the Operations list"),
                                 ("   if not(dr.valid) or dr.fp # fp then\n", "   if 0 then\n")], ["B4a", "B4d", "B4d2"], "B4d2", "b4"),       # B4a too: with no dry run at all the gate is gone
-    "apply-asks-no-name": ([("call $tk_confirm(sent, lines, bf, res, cmsg, sysmsg(11954))", "call $tk_confirm(sent, lines, '', res, cmsg, sysmsg(11954))")], ["B5d"], "B5d", "b4"),      # 26 Oct 26: the sixth argument (the box title) since the faults batch
+    # 29 Nov 26 (S.314): no name is typed after Run.  This mutant brings a name step back the way a person would meet it: Run alone applies nothing
+    "apply-name-back": ([("call $tk_confirm(sent, lines, '', res, cmsg, sysmsg(11954))\n", "call $tk_confirm(sent, lines, '', res, cmsg, sysmsg(11954))\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n")], ["B5e"], "B5e", "b4"),
     "dry-run-writes": ([("                  dr.md5 := digest(rec, 0, 'MD5')\n", "                  dr.md5 := digest(rec, 0, 'MD5')\n                  write newrec on fv, id\n")], ["B4c"], "B4c", "b4"),
     "no-undo-records": ([("               write id : @fm : digest(newrec, 0, 'MD5') : @fm : rec on uf, n.written on error\n", "               n.err += 0\n               write 'x' on uf, 'never' on error\n")], ["B5h"], "B5h", "b4"),
     "undo-ignores-changed-since": ([("         case digest(cur, 0, 'MD5') # uemd\n", "         case 0\n")], ["B6b", "B6c"], "B6c", "b4"),

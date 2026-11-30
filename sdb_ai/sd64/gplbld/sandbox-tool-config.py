@@ -131,7 +131,8 @@ MUTANTS = {
     "unknown-not-listed": ("         unknown<-1> = fk<j>\n", "", ["C4"], "C4"),
     # the write half: these two run only the write sections (C8 to C13), and stop at the section named
     "fixed-edited": ("   if pwrite<i> = 'yes' then\n      gosub change.param", "   if pwrite<i> # 'zz' then\n      gosub change.param", ["C9a", "C9b", "C9c"], "C9"),
-    "box-skipped": ("   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res # 'run' then", "   res = 'run' ; cmsg = ''\n   if res # 'run' then", ["C11a", "C11b"], "C11"),
+    # 29 Nov 26 (S.314): the page passes '' as typed
+    "box-skipped": ("   call $tk_confirm(sent, el, '', res, cmsg)\n   if res # 'run' then", "   res = 'run' ; cmsg = ''\n   if res # 'run' then", ["C11a", "C11b"], "C11"),
 }
 MUTANTS["restart-always"] = ("      if k.eff = 'restart' and differs then\n", "      if k.eff = 'restart' then\n", ["C11s"], "C13")    # 22 Nov 26 (S.301): the box offered when nothing differs
 WRITE_MUTANTS = ("fixed-edited", "box-skipped", "restart-always")

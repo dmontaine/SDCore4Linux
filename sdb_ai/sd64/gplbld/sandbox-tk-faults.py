@@ -21,7 +21,7 @@
 #      on both sides, on each dimension; an ordinary account that runs an administrator page at 200 by 9999 is told it is for the administrator only.  (mutants no-size-cap and cap-first;
 #      no-size-cap IS the tree before the fix for these rows: every page spins for the 8 seconds it is given, 8.0 s of CPU in 8.0 s)
 #   T  THE TITLE of $tk_confirm's box.  A program of the sandbox calls $tk_confirm with five arguments (every old caller), with an empty sixth, and with each of the four titles; the title is read
-#      from the pseudo-terminal's screen, and in the box that asks for the name typed as well.  Then the pages: tool.query X "Delete this record?", and a
+#      from the pseudo-terminal's screen; a call that passes a name gets the same one box and Run answers at once (S.314: no box asks for a name).  Then the pages: tool.query X "Delete this record?", and a
 #      command (tool.dict C) is still "Run this command?".  (mutant title-ignored; tool.dict N had its own box until S.90 stage 3 and has none now)
 #   G  THE DICTIONARY GATE.  tool.dict N hands the new item to the IDE (S.90 stage 3), which asks the gate at the write; the page writes nothing.  An ordinary account WITHOUT dict-edit drives
 #      the page through N, a type and Accept: the kernel's words are on the screen and the DISK has no record; an account WITH it gets the record.  (There is no mutant: the page has no gate
@@ -36,6 +36,7 @@
 # START-HISTORY:
 # 26 Oct 26 dm  Written (task faults).  Red before the fix, measured on the tree before in this sandbox: tool.keys, tool.files and tool.query on a closed pipe at 200 by 9999 did not draw in 40 s
 #               (CPU 40.0 s in 41.1 s wall); at 140 by 43 every page ended in 0.1 s.  60 rows, green on a fresh build; six runtime mutants (--mutants), each killed by exactly its own rows.
+# 29 Nov 26 dm  S.314 ("drop the typed names"): T07 / T07b hold that a name passed to $tk_confirm opens no second box and Run answers 'run' at once.  Written, not run.
 # END-HISTORY
 
 import importlib.util
@@ -349,16 +350,23 @@ def section_t():
         h.key("esc", idle=1.5)
         T = h.text()
         arow(rid + "x", "Esc is Cancel: the program was told 'cancel' and nothing else (the old Run / Cancel contract is kept)", "ZZCF[cancel|" in T, T[-200:])
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): a name passed as typed is IGNORED - there is no second box.  T07 and T07b were the title of the box that
+    # asked for the name; they are now: the one box carries the title, and Run answers 'run' at once with no name asked for
     h.typed("zzcf typed\r", idle=2.5)
     first = has_title(h, "Put these records back?")
     h.typed("r", idle=2.0)
-    arow("T07", "the box that asks for the name typed carries the same title (\"Put these records back?\"), after Run was chosen in the first", first and has_title(h, "Put these records back?")
-         and "zzname" in h.text(), repr((first, title_rows(h))))
-    h.key("esc", idle=1.5)
+    T = h.text()
+    arow("T07", "a call that passes a name (zzname) and the title \"Put these records back?\": the one box carries the title, and Run answers 'run' at once - no second box, zzname is asked for nowhere",
+         first and "ZZCF[run|]" in T and "zzname" not in T, repr((first, title_rows(h), T[-200:])))
+    # 29 Nov 26: a count of T07's answer on the screen is no test, nor is a marker printed first - the box redraws the whole screen when it closes and takes
+    # both away (measured twice: the screen was blank but for one ZZCF[run|] and the prompt).  What holds: the LAST lines on the screen, just after Run, are
+    # this call's answer and then the command prompt.
     h.typed("zzcf typedold\r", idle=2.5)
+    first = has_title(h, "Run this command?")
     h.typed("r", idle=2.0)
-    arow("T07b", "...and without a title it is \"Run this command?\" in both boxes", has_title(h, "Run this command?") and "zzname" in h.text(), repr(title_rows(h)))
-    h.key("esc", idle=1.5)
+    T = h.text()
+    tail = [ln.strip() for ln in T.splitlines() if ln.strip()][-2:]
+    arow("T07b", "...and without a title it is \"Run this command?\", and Run answers 'run' at once too", first and tail[:1] == ["ZZCF[run|]"] and "zzname" not in T, repr((first, title_rows(h), tail)))
     h.typed("off\r", idle=1.0)
     h.end()
 

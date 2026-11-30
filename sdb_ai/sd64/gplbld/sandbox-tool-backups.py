@@ -24,8 +24,8 @@
 #        shows the manifest of the one under the cursor, and says so when a manifest cannot be read
 #   B3   another session is signed on: the page names it, B, A and R show no box; when it has gone F5 says the way is clear
 #   B4   B and A: the box shows the sentence and Cancel runs nothing; Run runs the real verb and the page shows its words; a bad name is refused before any box
-#   B5   R: an archive holding an account that is not registered is refused by the page; one that is registered shows the accounts and wants RESTORE typed (a wrong word runs nothing); with the
-#        right word the real verb refuses the mismatched archive and the accounts' files are the same
+#   B5   R: an archive holding an account that is not registered is refused by the page; one that is registered shows the accounts in a box; Run (no word typed, S.314)
+#        runs the real verb, which refuses the mismatched archive, and the accounts' files are the same
 #   B6   D: a relative path is refused; an absolute one is shown in a box and run, and the directory the page shows is the one the verb reports
 #   B7   the mouse, F1, a small window, an input that ends; the archives and sd.conf's other lines are untouched by looking
 # NOT HELD: a backup that is made, a restore that places an account (witness-backup.sh), the help text itself (sandbox-docs.py).
@@ -78,7 +78,9 @@ MUTANTS = {
     # name: (old text of the sandbox's tool_backups, new text, the row ids that must fail and no others, the last section run)
     "check-skipped": ("do.backup.all:\n   gosub check.alone\n   if not(others_ok) then return\n", "do.backup.all:\n", ["B3"], "B3"),
     "register-unchecked": ("   if missing # '' then\n      msg = 'the archive holds accounts that are not registered here", "   if 0 then\n      msg = 'the archive holds accounts that are not registered here", ["B5"], "B5"),
-    "typed-dropped": ("   typed = 'restore'", "   typed = ''", ["B5"], "B5"),
+    # 29 Nov 26 (S.314): the word restore is no longer typed after Run.  This mutant brings a word step back the way a person would meet it: Run alone runs nothing
+    "restore-word-back": ("no.query is given because this box has asked.'\n   gosub confirm.and.run\n",
+                          "no.query is given because this box has asked.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n   msg = sysmsg(11821)\n", ["B5"], "B5"),
 }
 
 # ------------------------------------------------------------------------------------------------------------------------------- the fixture archives
@@ -404,17 +406,13 @@ def section_b5(p, orig):
     before = {a: tree_state(a) for a in (ACC, OTHER)}
     p.key("r", 1.5)
     T = norm(p.text())
-    arow("B5d", "R on the archive of the registered accounts shows 'restore.account <archive> all no.query', says it replaces %s and %s, and the box will want RESTORE typed" % (ACC, OTHER),
+    arow("B5d", "R on the archive of the registered accounts shows 'restore.account <archive> all no.query', says it replaces %s and %s" % (ACC, OTHER),
          on_all and box_open(p) and ("restore.account " + reg_all + " all no.query") in T and ACC in T and OTHER in T and "replaces the account of the same name" in T, T[-600:])
-    p.h.typed("r", idle=1.5)
-    p.h.typed("restor\r", idle=1.5)
-    arow("B5e", "a wrong word (restor) runs nothing, and the status line names the word as restore (S.244 (5): lower case)", "restore" in st(p) and "RESTORE" not in st(p) and "ran (status" not in st(p) and not [ln for ln in audit_lines()[a0:] if "restore.account" in ln], st(p))
-    p.key("r", 1.5)
-    p.h.typed("r", idle=1.5)
-    p.h.typed("RESTORE\r", idle=10.0)
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step.  B5e (a wrong word runs nothing) went with the word restore
+    p.h.typed("r", idle=10.0)
     s = st(p)
     after = {a: tree_state(a) for a in (ACC, OTHER)}
-    arow("B5f", "with the right word, typed in upper case (S.244 (5): either case), the real verb ran and REFUSED the archive whose manifest does not match its tree (nothing changed): the status line carries the verb's last words after 'ran (status', and the two accounts' files are byte for byte the same",
+    arow("B5f", "Run, and nothing asks for a word: the real verb ran and REFUSED the archive whose manifest does not match its tree (nothing changed): the status line carries the verb's last words after 'ran (status', and the two accounts' files are byte for byte the same",
          ("restore.account " + reg_all) in s[:140] and "ran (status" in s and before == after, repr((s, before == after)))
 
 

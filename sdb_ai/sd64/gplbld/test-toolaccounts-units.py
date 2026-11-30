@@ -6,7 +6,7 @@
 WHAT THIS IS, AND WHAT IT IS NOT.  It reads the page's BASIC as text, with comments removed.  ***IT RUNS NOTHING, SO IT CANNOT SAY THAT AN ACCOUNT IS MADE OR REMOVED***: creating and deleting an
 account make and remove Linux users and groups, which a sandbox cannot do (`sd-elevate`, root), so those are the witness on a real install (the Debian 13 Clone VM).  What a text check is for: the
 properties that make the page a FRONT END - it opens the base for the administrator before it reads, every command it builds is built from a name that passed the same test as the routines
-apply and in the order that keeps a bad name out of the sentence, it never sends a destructive command without the account's name typed first, it hands the TERMINAL to a verb only after the
+apply and in the order that keeps a bad name out of the sentence, it never sends a command before Run was chosen in its one step (S.314: no name is typed), it hands the TERMINAL to a verb only after the
 box was answered Run and takes the screen again after it, it asks for a person only on a group account, it writes nothing itself, and it never lists or changes SDSYS.  Those are ORDER and
 ABSENCE, and an edit that moves one still compiles.
 
@@ -85,15 +85,19 @@ def checks(raw):
     cr = block(pg, "confirm.and.run")
     ch = block(pg, "confirm.and.hand.over")
     rs = block(pg, "run.sent")
+    # 29 Nov 26 (S.314, the owner: "drop the typed names"): Run is the one step - every box is called with no name ('') and the page has no typed variable at all.
+    cfa = re.findall(r"call \$tk_confirm\(([^,]+), ([^,]+), ([^,]+), res, cmsg\)", pg)
     ck("AC3", "the commands run through the routines are modify.account, create.account and delete.account only (one allow list), through $tk_run or $tk_runx in run.sent, each exactly once; run.sent is reached only "
-       "from the confirm box guarded by res = 'run' and from X's own dialog (S.244 (4)); "
-       "the only other way a verb is run is the terminal hand-over, which is `execute sent` once, after the box and after $tk_close; nothing else executes, performs or chains",
+       "from the confirm box guarded by res = 'run' and from X's one step (S.244 (4), S.314); "
+       "the only other way a verb is run is the terminal hand-over, which is `execute sent` once, after the box and after $tk_close; nothing else executes, performs or chains; "
+       "S.314: the three boxes (run, hand-over, X) are each called with no name - Run is the one step - and nothing in the page is called typed",
        re.findall(r"\ballow = '([^']*)'", pg) == ["modify.account create.account delete.account"] and pg.count("call $tk_run(allow, sent, out, stat, err)") == 1 and pg.count("call $tk_runx(allow, sent, out, stat, err)") == 1
        and re.search(r"if use\.x then\s*\n\s*call \$tk_runx\(allow, sent, out, stat, err\)\s*\n\s*end else\s*\n\s*call \$tk_run\(allow", rs) is not None
-       and re.search(r"call \$tk_confirm\(sent, el, typed, res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*gosub run\.sent", cr) is not None
+       and re.search(r"call \$tk_confirm\(sent, el, '', res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*gosub run\.sent", cr) is not None
        and pg.count("gosub run.sent") == 2 and block(pg, "do.delete").count("gosub run.sent") == 1
-       and len(re.findall(r"\bexecute\b", pg)) == 1 and re.search(r"call \$tk_confirm\(sent, el, typed, res, cmsg\)\s*\n\s*if res # 'run' then\s*\n\s*msg = cmsg\s*\n\s*return\s*\n\s*end\s*\n\s*call \$tk_close\(ctx\)\s*\n\s*execute sent", ch) is not None
-       and not re.search(r"\b(os\.execute|perform|chain)\b", pg), "")
+       and len(re.findall(r"\bexecute\b", pg)) == 1 and re.search(r"call \$tk_confirm\(sent, el, '', res, cmsg\)\s*\n\s*if res # 'run' then\s*\n\s*msg = cmsg\s*\n\s*return\s*\n\s*end\s*\n\s*call \$tk_close\(ctx\)\s*\n\s*execute sent", ch) is not None
+       and len(cfa) == 3 and pg.count("call $tk_confirm(") == 3 and all(a[2].strip() == "''" for a in cfa) and not re.search(r"\btyped\b", pg)
+       and not re.search(r"\b(os\.execute|perform|chain)\b", pg), repr(cfa))
     ck("AC4", "THE PAGE WRITES NOTHING ITSELF: no write, delete, writeseq, openseq, matwrite, no ospath with OS$DELETE or OS$CHOWN; the register is opened only to be read and SDSYS is never listed",
        not re.search(r"\b(write|writeseq|writeseqf|writev|writeu|delete|deleteseq|openseq|matwrite|matwriteu|overwrite|append)\b", pg.replace("delete.account", "").replace("delperson", "").replace("sub.word = 'delete'", "").replace("'delete'", "").replace("do.delete", "").replace("case nm = 'delete'", ""))
        and "if id # 'sdsys' then" in block(pg, "read.all") and pg.count("openpath @sdsys : @ds : 'accounts'") == 3, "")
@@ -115,14 +119,22 @@ def checks(raw):
        and "sent = 'create.account group ' : nn : ' no.query'" in cc and "sent = 'create.account user ' : nn : ' ' : rt" in cc and "sent = 'create.account other ' : nn : ' ' : pth : ' no.query'" in cc
        and 0 < cc.find("case kd # 'user'") < cc.find("gosub plain.word") < cc.find("if px > 0") < cc.find("sent = ") and cc.count("gosub confirm.and.hand.over") == 1 and cc.count("gosub confirm.and.run") == 2 and "use.x = 1" in cc, cc[:200])
     dd = block(pg, "do.delete")
-    ck("AC9", "X (S.244 (4), the owner: \"type x, get a prompt for the name and click run\"): refuses a name that does not pass plain.word, then ONE form - the ACCOUNT'S OWN NAME typed and, for a USER account only, "
-       "the home directory a choice of keep (first, so the default) or remove - which stays until the name typed is the account's; the sentence is built only after the form closed, "
-       "always ends with no.query, and runs through run.sent: no box of its own and no terminal",
-       "gosub plain.word" in dd and "spec<-1> = 'name' : @vm : 'Type its name'" in dd and "if isusr then spec<-1> = 'home' : @vm : 'Home directory' : @vm : '' : @vm : '' : @vm : 2 : @vm : '' : @vm : 'keep' : @sm : 'remove'" in dd
-       and "isusr = (akind<ci> = 'USER')" in dd and "if trim(fv<1>) = anm<ci> then exit" in dd and "if isusr and fv<2> = 'remove' then sent := ' remove.home'" in dd and "sent := ' no.query'" in dd
-       and "confirm.and.hand.over" not in dd and "tk_confirm" not in dd and "execute" not in dd
-       and 0 < dd.find("gosub plain.word") < dd.find("call $tk_form('open'") < dd.find("if trim(fv<1>) = anm<ci> then exit") < dd.rfind("call $tk_form('close'") < dd.find("sent = 'delete.account '")
-       < dd.find("sent := ' no.query'") < dd.find("gosub run.sent"), dd[:200])
+    # 29 Nov 26 (S.314, the owner: "drop the typed names"): X asks no name - a USER account's dialog holds only the home choice and Run, any other account the Run / Cancel box.
+    i_usr = dd.find("   if isusr then\n      spec = 'Delete the account ' : anm<ci> : @fm : '&Run' : @fm : ''\n")
+    i_els = dd.find("   end else\n      home.word = ''\n   end\n")
+    i_box = dd.find("   if not(isusr) then\n      call $tk_confirm(sent, dl.note, '', res, cmsg)\n      if res # 'run' then\n         msg = cmsg\n         return\n      end\n   end\n")
+    ck("AC9", "X (S.244 (4); S.314, the owner: \"drop the typed names\"): refuses a name that does not pass plain.word, then ONE step that asks NO name: for a USER account only a form whose one field is "
+       "the home directory, a choice of keep (first, so the default) or remove, and Run (Cancel there runs nothing); for any other account the Run / Cancel box with no name; the sentence is built "
+       "only after the form closed, always ends with no.query, and runs through run.sent after Run: no terminal, no name field, no loop that waits for a name",
+       "gosub plain.word" in dd and "isusr = (akind<ci> = 'USER')" in dd and dd.count("spec<-1>") == 1
+       and "      spec<-1> = 'home' : @vm : 'Home directory' : @vm : '' : @vm : '' : @vm : 2 : @vm : '' : @vm : 'keep' : @sm : 'remove'\n" in dd
+       and "'name'" not in dd and "sysmsg(11810" not in dd and not re.search(r"^\s*(loop|repeat)\b", dd, re.M) and "anm<ci> then exit" not in dd
+       and "      if fans # 'ok' then\n         msg = sysmsg(11821)" in dd and "      home.word = fv<1>\n" in dd
+       and "   if home.word = 'remove' then sent := ' remove.home'\n" in dd and "sent := ' no.query'" in dd
+       and "confirm.and.hand.over" not in dd and dd.count("call $tk_confirm(") == 1 and i_box > 0 and "execute" not in dd
+       and 0 < dd.find("gosub plain.word") < i_usr < dd.find("spec<-1> = 'home'") < dd.find("call $tk_form('open'") < dd.find("call $tk_form('run'") < dd.rfind("call $tk_form('close'")
+       < dd.find("if fans # 'ok' then") < dd.find("home.word = fv<1>") < i_els < dd.find("sent = 'delete.account '") < dd.find("sent := ' no.query'") < i_box < dd.find("gosub run.sent"),
+       "usr %d else %d box %d" % (i_usr, i_els, i_box))
     ck("AC10", "the hand-over gives the terminal back in order: the box, $tk_close, the verb, a pause for Enter, $tk_open for the ADMINISTRATOR again (a refusal there ends the page), the context regenerated, everything read and drawn again",
        0 < ch.find("call $tk_confirm") < ch.find("call $tk_close(ctx)") < ch.find("execute sent") < ch.find("input junk") < ch.find("call $tk_open('tool.accounts', 'admin', ctx, err)") < ch.find("gen += 1") < ch.find("gosub read.all") < ch.find("gosub draw.all")
        and "done = 1" in ch, ch[:200])
@@ -172,15 +184,18 @@ MUTANTS = [
     ("the page reads before it opens the base", "AC2", sub("page", "   call $tk_open('tool.accounts', 'admin', ctx, err)\n   if err # '' then\n      display err\n      stop\n   end\n", "   openpath @sdsys : @ds : 'accounts' to acc0 else null\n   call $tk_open('tool.accounts', 'admin', ctx, err)\n   if err # '' then\n      display err\n      stop\n   end\n")),
     ("an ordinary account gets the verb", "AC1", setkey("newvoc_has", "1")),
     ("the page may run another command", "AC3", sub("page", "allow = 'modify.account create.account delete.account'", "allow = 'modify.account create.account delete.account sh'")),
-    ("the box is skipped for the routines", "AC3", sub("page", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then\n      gosub run.sent", "   res = 'run'\n   if res = 'run' then\n      gosub run.sent")),
-    ("the terminal is handed over before the box", "AC3", sub("page", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   call $tk_close(ctx)\n   execute sent", "   call $tk_close(ctx)\n   execute sent")),
+    ("the box is skipped for the routines", "AC3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then\n      gosub run.sent", "   res = 'run'\n   if res = 'run' then\n      gosub run.sent")),
+    ("the terminal is handed over before the box", "AC3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   call $tk_close(ctx)\n   execute sent", "   call $tk_close(ctx)\n   execute sent")),
+    # 29 Nov 26 (S.314): a name step brought back into the boxes must be caught
+    ("the run box asks a name again", "AC3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then\n      gosub run.sent", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then\n      gosub run.sent")),
+    ("the hand-over box asks the account's name", "AC3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   call $tk_close(ctx)", "   call $tk_confirm(sent, el, nn, res, cmsg)\n   if res # 'run' then\n      msg = cmsg\n      return\n   end\n   call $tk_close(ctx)")),
     ("a second execute", "AC3", sub("page", "   keys = ''\n", "   execute 'who' capturing xx\n   keys = ''\n")),
     ("the page writes a record", "AC4", sub("page", "   keys = ''\n", "   write 'x' to acc.f, 'y'\n   keys = ''\n")),
     ("SDSYS is listed", "AC4", sub("page", "         if id # 'sdsys' then\n            locate", "         if 1 then\n            locate")),
     ("the safe-word test lets a space through", "AC5", sub("page", "abcdefghijklmnopqrstuvwxyz0123456789.-_", "abcdefghijklmnopqrstuvwxyz0123456789.-_ ")),
     ("an empty name is a word", "AC5", sub("page", "plain = (word # '' and len(word) <= 32)", "plain = 1")),
     ("S always sends suspended", "AC6", sub("page", "      sent = 'modify.account ' : anm<ci> : ' unsuspended'", "      sent = 'modify.account ' : anm<ci> : ' suspended'")),
-    ("S skips the safe-word test", "AC6", sub("page", "   word = anm<ci>\n   gosub plain.word\n   if not(plain) then\n      call $tk_badch(word, bad.ch)                   ;* 9 Nov 26 (S.186): say which character\n      if bad.ch = '' then bad.ch = 'more than 32 characters'\n      msg = 'this account name has ' : bad.ch : ', which this page will not put in a command; use modify.account at the prompt'\n      return\n   end\n   use.x = 0\n   typed = ''\n   el = ''\n   if asusp<ci> = 1 then", "   use.x = 0\n   typed = ''\n   el = ''\n   if asusp<ci> = 1 then")),
+    ("S skips the safe-word test", "AC6", sub("page", "   word = anm<ci>\n   gosub plain.word\n   if not(plain) then\n      call $tk_badch(word, bad.ch)                   ;* 9 Nov 26 (S.186): say which character\n      if bad.ch = '' then bad.ch = 'more than 32 characters'\n      msg = 'this account name has ' : bad.ch : ', which this page will not put in a command; use modify.account at the prompt'\n      return\n   end\n   use.x = 0\n   el = ''\n   if asusp<ci> = 1 then", "   use.x = 0\n   el = ''\n   if asusp<ci> = 1 then")),
     ("A works on any kind of account", "AC7", sub("page", "   if akind<ci> # 'GROUP' then\n      msg = anm<ci> : ' is not a group account", "   if 0 then\n      msg = anm<ci> : ' is not a group account")),
     ("the person's name is not tested", "AC7", sub("page", "   word = trim(pu)\n   gosub plain.word\n   if not(plain) then", "   word = trim(pu)\n   plain = 1\n   if not(plain) then")),
     ("C allows any kind", "AC8", sub("page", "case kd # 'user' and kd # 'group' and kd # 'other'", "case 0")),
@@ -190,9 +205,16 @@ MUTANTS = [
     ("C allows another door word", "AC8", sub("page", "rt # 'none' and rt # 'ssh' and rt # 'api' and rt # 'both'", "rt # 'none' and rt # 'root' and rt # 'ssh' and rt # 'api' and rt # 'both'")),
     ("C allows two door words", "AC8", sub("page", "rt # 'none' and rt # 'ssh' and rt # 'api' and rt # 'both'", "index(' none ssh api both ', ' ' : rt : ' ', 1) = 0")),
     ("C allows a relative path", "AC8", sub("page", "pth[1, 1] # '/' or index(pth, ' ', 1) > 0 or len(pth) > 200", "index(pth, ' ', 1) > 0 or len(pth) > 200")),
-    ("a group account is made without no.query", "AC8", sub("page", "' no.query'\n         typed = ''\n         el = ''\n         el<-1> = 'A group account", "''\n         typed = ''\n         el = ''\n         el<-1> = 'A group account")),
-    ("X needs no typed name", "AC9", sub("page", "      if trim(fv<1>) = anm<ci> then exit\n", "      exit\n")),
-    ("X asks about remove.home for every kind", "AC9", sub("page", "   if isusr then spec<-1> = 'home'", "   if 1 then spec<-1> = 'home'")),
+    ("a group account is made without no.query", "AC8", sub("page", "' no.query'\n         el = ''\n         el<-1> = 'A group account", "''\n         el = ''\n         el<-1> = 'A group account")),
+    # 29 Nov 26 (S.314): the mutants that took the name step away became mutants that bring it back
+    ("X asks the account's name in its form again", "AC9", sub("page", "      spec<-1> = 'home' : @vm", "      spec<-1> = 'name' : @vm : 'Type its name' : @vm : 34 : @vm : 32\n      spec<-1> = 'home' : @vm")),
+    ("X's box for another account asks the name", "AC9", sub("page", "      call $tk_confirm(sent, dl.note, '', res, cmsg)", "      call $tk_confirm(sent, dl.note, anm<ci>, res, cmsg)")),
+    ("X waits in a loop until the name is typed", "AC9", sub("page", "      call $tk_form('say', ctx, dl.note, '', '')\n      call $tk_form('run', ctx, fans, fv, fid)\n", "      call $tk_form('say', ctx, dl.note, '', '')\n      loop\n         call $tk_form('run', ctx, fans, fv, fid)\n         if trim(fv<2>) = anm<ci> then exit\n         call $tk_form('say', ctx, sysmsg(11810, anm<ci>), '', '')\n      repeat\n")),
+    ("X asks about remove.home for every kind", "AC9", sub("page", "   if isusr then\n      spec = 'Delete the account '", "   if 1 then\n      spec = 'Delete the account '")),
+    ("X runs another account's delete with no box", "AC9", sub("page", "   if not(isusr) then\n      call $tk_confirm(sent, dl.note, '', res, cmsg)", "   if 0 then\n      call $tk_confirm(sent, dl.note, '', res, cmsg)")),
+    ("X runs whatever the box answered", "AC9", sub("page", "      call $tk_confirm(sent, dl.note, '', res, cmsg)\n      if res # 'run' then\n         msg = cmsg\n         return\n      end\n", "      call $tk_confirm(sent, dl.note, '', res, cmsg)\n")),
+    ("X runs after Cancel in the user's dialog", "AC9", sub("page", "      if fans # 'ok' then\n         msg = sysmsg(11821)                                     ;* nothing was run\n         return\n      end\n      home.word", "      home.word")),
+    ("X reads the home choice from a field that is not there", "AC9", sub("page", "      home.word = fv<1>\n", "      home.word = fv<2>\n")),
     ("X leaves out no.query, so the verb would ask through the routine", "AC9", sub("page", "   sent := ' no.query'\n", "")),
     ("X removes the home by default", "AC9", sub("page", "'keep' : @sm : 'remove'", "'remove' : @sm : 'keep'")),
     ("X skips the name test", "AC9", sub("page", "   word = anm<ci>\n   gosub plain.word\n   if not(plain) then\n      call $tk_badch(word, bad.ch)                   ;* 9 Nov 26 (S.186): say which character\n      if bad.ch = '' then bad.ch = 'more than 32 characters'\n      msg = 'this account name has ' : bad.ch : ', which this page will not put in a command; use delete.account at the prompt'\n      return\n   end\n", "")),

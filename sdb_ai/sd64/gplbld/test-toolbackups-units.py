@@ -82,10 +82,12 @@ def checks(raw):
     ck("TB2", "the page opens the toolkit's base for the ADMINISTRATOR first (a refusal is shown and the program stops), before it reads anything; its one audit line says it started",
        0 < i_open < i_audit < i_first and re.search(r"call \$tk_open\('tool\.backups', 'admin', ctx, err\)\s*\n\s*if err # '' then\s*\n\s*display err\s*\n\s*stop\s*\n\s*end", pg) is not None and pg.count("K$AUDIT") == 1,
        "open %s audit %s first %s" % (i_open, i_audit, i_first))
+    # 29 Nov 26 (S.314, the owner: "drop the typed names"): the one box is called with no name - Run is the one step - and the page has no typed variable.
     ck("TB3", "it runs exactly FOUR commands, backup.account, restore.account and set.backup.directory (three first words; backup.account has two sentences), through $tk_runx alone, with the one allow list, "
-       "directly after the confirm box and guarded by res = 'run'; no execute, perform, chain, os.execute or $tk_run",
+       "directly after the confirm box and guarded by res = 'run'; no execute, perform, chain, os.execute or $tk_run; S.314: the one box asks no name (its third argument is '') and nothing is called typed",
        re.findall(r"\ballow = '([^']*)'", pg) == ["backup.account restore.account set.backup.directory"] and pg.count("call $tk_runx(allow, sent, out, stat, err)") == 1 and "$tk_run(" not in pg
-       and re.search(r"call \$tk_confirm\(sent, el, typed, res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*call \$tk_runx\(allow, sent, out, stat, err\)", pg) is not None
+       and re.search(r"call \$tk_confirm\(sent, el, '', res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*call \$tk_runx\(allow, sent, out, stat, err\)", pg) is not None
+       and pg.count("call $tk_confirm(") == 1 and not re.search(r"\btyped\b", pg)
        and not re.search(r"\b(execute|os\.execute|perform|chain)\b", pg), "")
     ck("TB4", "THE PAGE WRITES NOTHING ITSELF and unpacks nothing: no write, delete, writeseq, openseq, matwrite, no ospath with OS$DELETE or OS$CHOWN, and an archive is only ever asked for its MANIFEST (never CREATE or EXTRACT)",
        not re.search(r"\b(write|writeseq|writeseqf|writev|writeu|delete|deleteseq|openseq|matwrite|matwriteu|overwrite|append)\b", pg) and not re.search(r"OS\$(DELETE|CHOWN|MKDIR|MKPATH|UNIQUE|CD)", pg)
@@ -102,10 +104,12 @@ def checks(raw):
        ba.count("sent = ") == 1 and "sent = 'backup.account all'" in ba and 0 < ba.find("if bdir = '' then") < ba.find("sent = ") and bs.count("sent = ") == 1 and "sent = 'backup.account ' : names.in" in bs
        and "good = 'abcdefghijklmnopqrstuvwxyz0123456789._-'" in bs and "if not(ok) or dcount(names.in, ' ') > 20 then" in bs and 0 < bs.find("index(good, wd[q, 1], 1) = 0") < bs.find("sent = ") and 0 < bs.find("if bdir = '' then") < bs.find("screen ask"), bs[:200])
     rs = block(pg, "do.restore")
+    # 29 Nov 26 (S.314, the owner: "drop the typed names"): R restores on Run in the shared box; the word restore is no longer typed.
     ck("TB7", "R restores only the archive under the cursor, every account it holds, with no.query given because the box has asked; the manifest is read first, the accounts come from its [account lines, every one must be registered "
-       "(the register is read, a missing one stops the command with the names) BEFORE the sentence, and the box wants the word restore typed (S.244 (5): shown in lower case, taken in either case)",
-       rs.count("sent = ") == 1 and "sent = 'restore.account ' : anm<ci> : ' all no.query'" in rs and "typed = 'restore'" in rs and "'RESTORE'" not in rs
-       and 0 < rs.find("call !acc_archive('MANIFEST'") < rs.find("[account") < rs.find("openpath @sdsys : @ds : 'accounts' to reg.f") < rs.find("if missing # '' then") < rs.find("sent = ") < rs.find("typed = 'restore'")
+       "(the register is read, a missing one stops the command with the names) BEFORE the sentence, and then the shared box (confirm.and.run) with Run as the one step: no word is typed (S.314)",
+       rs.count("sent = ") == 1 and "sent = 'restore.account ' : anm<ci> : ' all no.query'" in rs and not re.search(r"\btyped\b", rs) and "tk_confirm" not in rs and "screen ask" not in rs
+       and rs.count("gosub confirm.and.run") == 1
+       and 0 < rs.find("call !acc_archive('MANIFEST'") < rs.find("[account") < rs.find("openpath @sdsys : @ds : 'accounts' to reg.f") < rs.find("if missing # '' then") < rs.find("sent = ") < rs.find("gosub confirm.and.run")
        and "if index(@fm : regids : @fm, @fm : accts<k> : @fm, 1) = 0 then missing<-1> = accts<k>" in rs and "readnext rid from 9 else exit" in rs, rs[:200])
     ds = block(pg, "do.directory")
     ck("TB8", "D sends 'set.backup.directory ' + a path that is absolute, has no space and is at most 200 characters, tested BEFORE the sentence",
@@ -166,7 +170,8 @@ MUTANTS = [
     ("an ordinary account gets the verb", "TB1", setkey("newvoc_has", "1")),
     ("the page may run another command", "TB3", sub("page", "allow = 'backup.account restore.account set.backup.directory'", "allow = 'backup.account restore.account set.backup.directory delete.account'")),
     ("the page runs a command with the plain routine", "TB3", sub("page", "call $tk_runx(allow, sent, out, stat, err)", "call $tk_run(allow, sent, out, stat, err)")),
-    ("the box is skipped", "TB3", sub("page", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then")),
+    ("the box is skipped", "TB3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then")),
+    ("the box asks a name again (S.314)", "TB3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then")),
     ("the page executes a command", "TB3", sub("page", "   void kernel(K$AUDIT, 'tool start app=tool.backups')\n", "   void kernel(K$AUDIT, 'tool start app=tool.backups')\n   execute 'who' capturing xx\n")),
     ("the page unpacks an archive", "TB4", sub("page", "call !acc_archive('MANIFEST', bdir : @ds : anm<ci>, '', mtext, merr)\n   if merr # '' then\n      msg = 'the manifest", "call !acc_archive('EXTRACT', bdir : @ds : anm<ci>, '', mtext, merr)\n   if merr # '' then\n      msg = 'the manifest")),
     ("the page saves the directory itself", "TB4", sub("page", "call !acc_os_bakdir('GET', bdir, bderr)", "call !acc_os_bakdir('SET', bdir, bderr)")),
@@ -179,8 +184,10 @@ MUTANTS = [
     ("B runs with no directory saved", "TB6", sub("page", "   if bdir = '' then\n      msg = 'no backup directory has been saved: D saves one first'\n      return\n   end\n   sent = 'backup.account all'", "   sent = 'backup.account all'")),
     ("a name with a slash is allowed", "TB6", sub("page", "good = 'abcdefghijklmnopqrstuvwxyz0123456789._-'", "good = 'abcdefghijklmnopqrstuvwxyz0123456789._-/'")),
     ("any number of names", "TB6", sub("page", "if not(ok) or dcount(names.in, ' ') > 20 then", "if not(ok) then")),
-    ("R is run without the word typed", "TB7", sub("page", "   typed = 'restore'", "   typed = ''")),
-    ("the word is upper case again", "TB7", sub("page", "   typed = 'restore'", "   typed = 'RESTORE'")),
+    # 29 Nov 26 (S.314): the mutants that took the typed word away became mutants that bring it back
+    ("R wants the word restore typed again", "TB7", sub("page", "   sent = 'restore.account ' : anm<ci> : ' all no.query'\n", "   sent = 'restore.account ' : anm<ci> : ' all no.query'\n   typed = 'restore'\n")),
+    ("R asks for the word in a box of its own", "TB7", sub("page", "   gosub confirm.and.run\n   return\n\ndo.directory:", "   screen ask 'Type restore' returning ans then null\n   if ans # 'restore' then return\n   gosub confirm.and.run\n   return\n\ndo.directory:")),
+    ("R runs with no box", "TB7", sub("page", "   gosub confirm.and.run\n   return\n\ndo.directory:", "   call $tk_runx(allow, sent, out, stat, err)\n   return\n\ndo.directory:")),
     ("R is run without no.query", "TB7", sub("page", "' all no.query'", "' all'")),
     ("R does not check the register", "TB7", sub("page", "   if missing # '' then\n      msg = 'the archive holds accounts that are not registered here", "   if 0 then\n      msg = 'the archive holds accounts that are not registered here")),
     ("R restores the first archive, not the one under the cursor", "TB7", sub("page", "sent = 'restore.account ' : anm<ci> : ' all no.query'", "sent = 'restore.account ' : anm<1> : ' all no.query'")),

@@ -28,10 +28,10 @@
 #   D5   T tries an item on a record: D, A, I, multivalued, a conversion and format; a missing record, an item not compiled, an item that holds no value
 #   D6   C compiles an I item: only A S I; Cancel is the default; Run puts the object code in the record (disk), and T then works; compiling is not held back by dict-edit
 #   D7   E hands the terminal to the IDE on the item ('ide dict file id', S.88 stage C; it was SED - re-pointed 28 Oct 26, NOT RUN) and the page comes back; a change saved by the IDE is on the disk (dict-edit ON) and is refused and not on the disk (OFF)
-#   D8   D deletes: Cancel is the default; the wrong id typed deletes nothing; the right id deletes (disk); with dict-edit OFF the verb's own refusal and the item stays  [mutant delete-no-typed-name]
+#   D8   D deletes: Cancel is the default; Run alone deletes (disk; no id is typed, S.314); with dict-edit OFF the verb's own refusal and the item stays  [mutant delete-name-back]
 #   D9   an id with a capital, a file with a dollar in its name: listed and described, and E, D and C are refused with the verb to type; the file is untouched
 #   D10  the indices: the pane lists them with built / not built; N picks an item and CREATE.INDEX defines it and BUILD.INDEX builds it (Cancel is the default; one that has an index is refused); B builds one;
-#        D deletes one after its name is typed and leaves the others; L hands the terminal to LIST.INDEX; an index made in capitals is built and deleted by its lower-case name  [mutant delete-index-all]
+#        D deletes one after its box (Run, no name typed) and leaves the others; L hands the terminal to LIST.INDEX; an index made in capitals is built and deleted by its lower-case name  [mutant delete-index-all]
 #   D11  F1 and the [?] reach the help box; Tab and I and Esc move between the panes; F goes back to the files; F5 reads again; a window under 140 by 43 gets no page
 import importlib.util
 import os
@@ -79,7 +79,9 @@ def arow(rid, name, ok, detail=""):
 
 MUTANTS = {
     # name: (old text of the sandbox's page, new text, the base row ids that must fail and no others, the section that runs)
-    "delete-no-typed-name": ("call $tk_confirm(sent, lines, iid, res, cmsg)", "call $tk_confirm(sent, lines, '', res, cmsg)", ["D8"], "delete"),
+    # 29 Nov 26 (S.314): no id is typed after Run.  This mutant brings an id step back the way a person would meet it: Run alone deletes nothing
+    "delete-name-back": ("The delete is expected to be refused.'\n   call $tk_confirm(sent, lines, '', res, cmsg)\n",
+                         "The delete is expected to be refused.'\n   call $tk_confirm(sent, lines, '', res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n", ["D8"], "delete"),
     "delete-index-all": ("sent = 'delete.index ' : fn : ' ' : xn", "sent = 'delete.index ' : fn : ' all'", ["D10"], "indices"),
     "keyword-wall-open": ("if upcase(kwr<1>[1, 1]) = 'K' then okname = @false", "if 0 then okname = @false", ["D9"], "odd"),
 }
@@ -748,14 +750,10 @@ def section_delete():
     arow("D8", "D shows the exact command (delete dict cust del1) in a box and what it does", "delete dict cust del1" in bt and "Deletes the item del1 from the dictionary of cust" in bt and "Run" in h.text() and "Cancel" in h.text(), bt[:500])
     h.key("enter", idle=1.5)
     arow("D8b", "Enter is Cancel: the item is still on the disk and in the list", item(A1, "cust", "del1") is not None and "del1" in itable(h)[1], repr((item(A1, "cust", "del1"), itable(h)[1])))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): D8c (Run and the WRONG id typed deletes nothing) went with the id step; Run alone deletes (D8d)
     h.typed("d", idle=1.5)
-    h.typed("r", idle=1.5)
-    h.typed("nope\r", idle=2.0)
-    arow("D8c", "Run and the WRONG id typed: nothing is deleted (the item is on the disk) and the status says what was asked for", item(A1, "cust", "del1") is not None and "del1" in st(h), repr((item(A1, "cust", "del1"), st(h))))
-    h.typed("d", idle=1.5)
-    h.typed("r", idle=1.5)
-    h.typed("del1\r", idle=3.0)
-    arow("D8d", "Run and the right id typed: delete dict ran - the record is gone from the DISK, the list no longer has it and the other items stay", item(A1, "cust", "del1") is None and "del1" not in itable(h)[1]
+    h.typed("r", idle=3.0)
+    arow("D8d", "Run, and nothing asks for the id: delete dict ran - the record is gone from the DISK, the list no longer has it and the other items stay", item(A1, "cust", "del1") is None and "del1" not in itable(h)[1]
          and item(A1, "cust", "note") is not None and "1 record(s) deleted" in st(h), repr((item(A1, "cust", "del1"), st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
@@ -763,8 +761,7 @@ def section_delete():
     goto(h, "del1")
     h.typed("d", idle=1.5)
     bt = boxtext(h)
-    h.typed("r", idle=1.5)
-    h.typed("del1\r", idle=3.0)
+    h.typed("r", idle=3.0)
     arow("D8e", "with dict-edit OFF the box says the delete is expected to be refused, the verb's own refusal is on the status line and the item is still on the disk", "The delete is expected to be refused" in bt
          and "A dictionary can only be changed by an account that has dict.edit" in st(h) and item(A2, "cust", "del1") is not None, repr((bt[:200], st(h), item(A2, "cust", "del1"))))
     h.key("ctrl-q", idle=1.2)
@@ -893,7 +890,7 @@ def section_indices():
              repr((bt[:200], idx_state(A1, "ixf"), st(h))))
     else:
         arow("D10k", "the index UPNAME is in the pane", False, repr(ordered))
-    # D on f2: the wrong name, then the right name; ONLY that index goes
+    # D on f2: Cancel, then Run (S.314: no name is typed after it); ONLY that index goes
     tb, order = xtable(h)
     if "f2" in order:
         h.key("home", idle=0.6)
@@ -901,25 +898,23 @@ def section_indices():
             h.key("down", idle=0.5)
         h.typed("d", idle=1.5)
         bt = boxtext(h)
-        h.typed("r", idle=1.2)
-        h.typed("nope\r", idle=2.0)
-        arow("D10l", "D on f2 shows delete.index ixf f2; Run and the WRONG name typed deletes nothing (the three indices are as a separate session's list.index says)", "delete.index ixf f2" in bt and idx_state(A1, "ixf") == {"f1": "Y", "upname": "Y", "f2": "Y"}, repr((bt[:300], idx_state(A1, "ixf"))))
+        h.key("enter", idle=2.0)
+        arow("D10l", "D on f2 shows delete.index ixf f2; Enter (Cancel) deletes nothing (the three indices are as a separate session's list.index says)", "delete.index ixf f2" in bt and idx_state(A1, "ixf") == {"f1": "Y", "upname": "Y", "f2": "Y"}, repr((bt[:300], idx_state(A1, "ixf"))))
         h.typed("d", idle=1.5)
-        h.typed("r", idle=1.2)
-        h.typed("f2\r", idle=3.0)
-        arow("D10m", "Run and the right name typed: ONLY f2 is deleted - f1 and upname stay, as a separate session's list.index says - and the pane no longer lists f2", idx_state(A1, "ixf") == {"f1": "Y", "upname": "Y"} and "f2" not in xtable(h)[1], repr((idx_state(A1, "ixf"), xtable(h)[1])))
+        h.typed("r", idle=3.0)
+        arow("D10m", "Run, and nothing asks for a name: ONLY f2 is deleted - f1 and upname stay, as a separate session's list.index says - and the pane no longer lists f2", idx_state(A1, "ixf") == {"f1": "Y", "upname": "Y"} and "f2" not in xtable(h)[1], repr((idx_state(A1, "ixf"), xtable(h)[1])))
     else:
         arow("D10l", "the index f2 is in the pane", False, repr(order))
-    # D on UPNAME by its lower-case name typed
+    # D on UPNAME: the box gives the verb its lower-case name
     tb, order = xtable(h)
     if "UPNAME" in order:
         h.key("home", idle=0.6)
         for _ in range(order.index("UPNAME")):
             h.key("down", idle=0.5)
         h.typed("d", idle=1.5)
-        h.typed("r", idle=1.2)
-        h.typed("upname\r", idle=3.0)
-        arow("D10n", "an index made in capitals is deleted by its lower-case name typed (delete.index ixf upname): only f1 is left", idx_state(A1, "ixf") == {"f1": "Y"}, repr((idx_state(A1, "ixf"), st(h))))
+        bt = boxtext(h)
+        h.typed("r", idle=3.0)
+        arow("D10n", "an index made in capitals is deleted by its lower-case name (the box shows delete.index ixf upname; Run, no name typed): only f1 is left", "delete.index ixf upname" in bt and idx_state(A1, "ixf") == {"f1": "Y"}, repr((bt[:200], idx_state(A1, "ixf"), st(h))))
     else:
         arow("D10n", "the index UPNAME is still in the pane", False, repr(order))
     h.key("esc", idle=1.2)
@@ -945,9 +940,8 @@ def section_indices():
     arow("D10q", "...B builds f1 there too (a separate session's list.index has f1 built, Y)", idx_state(A2, "ixf").get("f1") == "Y", repr((idx_state(A2, "ixf"), st(h))))
     h.key("end", idle=0.6)
     h.typed("d", idle=1.5)
-    h.typed("r", idle=1.2)
-    h.typed("f2\r", idle=3.0)
-    arow("D10r", "...and D deletes f2 (its name typed): f1 and upname stay", idx_state(A2, "ixf") == {"f1": "Y", "upname": "Y"}, repr((idx_state(A2, "ixf"), st(h))))
+    h.typed("r", idle=3.0)
+    arow("D10r", "...and D, Run deletes f2: f1 and upname stay", idx_state(A2, "ixf") == {"f1": "Y", "upname": "Y"}, repr((idx_state(A2, "ixf"), st(h))))
     h.key("ctrl-q", idle=1.2)
     h.end()
 

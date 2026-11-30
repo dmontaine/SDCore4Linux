@@ -18,6 +18,8 @@
 * 15 Nov 26 dm  S.244, the owner's page rules: C's kind and doors are choices, not typed (1); X is "type x, get a prompt for the name and click run" (4) - one dialog,
 *              delete.account ... no.query through $tk_run, no terminal; run.sent is the run half of confirm.and.run, which X shares.
 * 22 Nov 26 dm  S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - X asks no name: a user account's dialog keeps only its home directory choice and Run, any other
+*              account gets the Run / Cancel box.  The confirm calls pass no name.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -36,8 +38,8 @@
 *     R   MODIFY.ACCOUNT group DELETE user                 (the same, taking one away)
 *     C   CREATE.ACCOUNT GROUP name NO.QUERY, CREATE.ACCOUNT OTHER name path NO.QUERY, and CREATE.ACCOUNT USER name {SSH|API|BOTH|NONE}, for which THE TERMINAL IS GIVEN TO THE VERB, because it
 *         asks for the new person's password at a prompt of its own that shows nothing; nothing typed there passes through this page, and you come back to the page when it ends
-*     X   DELETE.ACCOUNT name {REMOVE.HOME} NO.QUERY, from ONE dialog instead of the box (S.244 (4)): the account's name typed exactly, for a user account the home directory kept or
-*         removed (a choice), and Run; no terminal
+*     X   DELETE.ACCOUNT name {REMOVE.HOME} NO.QUERY, in ONE step (S.244 (4), S.314: no name is typed): for a user account a dialog
+*         with the home directory kept or removed (a choice) and Run, for another the Run / Cancel box; no terminal
 *   A new account has every gate OFF as the verb makes it; turning one on is TOOL.GATES's.  SDSYS cannot be changed here.
 *
 *   Keys: Up, Down, PgUp, PgDn, Home, End; S, A, R, C, X as above; F5 reads again; F1 or ? or a click on the [?] explains the page; Ctrl-Q leaves.  A click on a row puts the cursor there.
@@ -277,7 +279,7 @@ draw.top:
    s = an : ' account' : (if an = 1 then '' else 's') : ': ' : nusers : ' user, ' : ngroups : ' group, ' : nothers : ' other.   Suspended: ' : nsusp : '.   Sessions signed on now: ' : nsess : '.'
    screen text s[1, ttw - 6] at top.x + 2,top.y + 1 attr 'bold' width ttw - 6
    screen text 'SDSYS, the administrator, is not listed and cannot be changed here. The gate switches are TOOL.GATES; a new account has every gate off.' at top.x + 2,top.y + 2 width ttw
-   screen text 'C creates an account.  X deletes one (type its name, then Run).  S suspends the account under the cursor or lifts the suspension.' at top.x + 2,top.y + 3 width ttw
+   screen text 'C creates an account.  X deletes one (Run in its box).  S suspends the account under the cursor or lifts the suspension.' at top.x + 2,top.y + 3 width ttw
    screen text 'A adds a person to a group account and R takes one away.  F5 reads again.' at top.x + 2,top.y + 4 width ttw
    call $tk_help('mark', top.x + top.w - 5, top.y + 1, 0, 0)
    return
@@ -464,9 +466,9 @@ plain.word:
    next pi
    return
 
-* sent and el are the sentence and its explanation, typed is null or the word to type; the box is shown, the command run when Run was chosen through $tk_run, everything read again and the verb's words shown
+* sent and el are the sentence and its explanation; the box is shown (Run is the one step, S.314), the command run when Run was chosen through $tk_run, everything read again and the verb's words shown
 confirm.and.run:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       gosub run.sent
    end else
@@ -494,7 +496,7 @@ run.sent:
 
 * The same box, but when Run is chosen the TERMINAL is given to the verb (it asks its own questions, one of them for a password that is not shown), and the page is taken again afterwards
 confirm.and.hand.over:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res # 'run' then
       msg = cmsg
       return
@@ -534,7 +536,6 @@ do.suspend:
       return
    end
    use.x = 0
-   typed = ''
    el = ''
    if asusp<ci> = 1 then
       sent = 'modify.account ' : anm<ci> : ' unsuspended'
@@ -572,7 +573,6 @@ do.person:
       return
    end
    use.x = 0
-   typed = ''
    sent = 'modify.account ' : anm<ci> : ' ' : sub.word : ' ' : word
    el = ''
    if sub.word = 'add' then
@@ -640,14 +640,12 @@ do.create:
    begin case
       case kd = 'user'
          sent = 'create.account user ' : nn : ' ' : rt
-         typed = ''
          el = ''
          el<-1> = 'A Linux user ' : nn : ' and the SD account are made, with every gate OFF. The terminal is given to the verb, which asks for the password of the new person (nothing is shown) and for your OK.'
          el<-1> = 'Turning a gate on afterwards is TOOL.GATES. You come back to this page when the verb ends.'
          gosub confirm.and.hand.over
       case kd = 'group'
          sent = 'create.account group ' : nn : ' no.query'
-         typed = ''
          el = ''
          el<-1> = 'A group account ' : nn : ' is made: a Linux group for its people and a directory for its files, with no Linux user of its own, so it can have no remote door and no gate that reaches the operating system.'
          el<-1> = 'People are added to it afterwards with A.'
@@ -655,7 +653,6 @@ do.create:
       case 1
          use.x = 1
          sent = 'create.account other ' : nn : ' ' : pth : ' no.query'
-         typed = ''
          el = ''
          el<-1> = 'An account ' : nn : ' is made over the directory ' : pth : ', which is not changed. It has no Linux user and no Linux group of its own.'
          gosub confirm.and.run
@@ -663,7 +660,7 @@ do.create:
    end case
    return
 
-* X: one dialog - the account's name typed exactly and, for a user account, its home directory kept or removed - then Run runs DELETE.ACCOUNT ... NO.QUERY (S.244 (4))
+* X: one step - for a user account a dialog with its home directory kept or removed, for another the Run / Cancel box - then Run runs DELETE.ACCOUNT ... NO.QUERY (S.244 (4), S.314)
 do.delete:
    if an = 0 or ci < 1 or ci > an then
       msg = 'there is no account'
@@ -677,35 +674,41 @@ do.delete:
       msg = 'this account name has ' : bad.ch : ', which this page will not put in a command; use delete.account at the prompt'
       return
    end
-   * S.244 (4), the owner: "type x, get a prompt for the name and click run" - ONE dialog, no terminal: the name typed exactly is the confirmation, Run (Return in the
-   * entry) runs delete.account with no.query, and for a user account the home directory is a choice in the same dialog (keep, the default, or remove)
+   * S.244 (4), the owner: "type x, get a prompt for the name and click run"; S.314 (29 Nov 26), the owner: "drop the typed names" - ONE step, no terminal, no
+   * name typed: Run runs delete.account with no.query.  A user account's dialog holds the one choice the verb needs (its home directory: keep, the default, or
+   * remove); any other account gets the plain Run / Cancel box
    isusr = (akind<ci> = 'USER')
-   spec = 'Delete the account ' : anm<ci> : @fm : '&Run' : @fm : ''
-   spec<-1> = 'name' : @vm : 'Type its name' : @vm : 34 : @vm : 32
-   if isusr then spec<-1> = 'home' : @vm : 'Home directory' : @vm : '' : @vm : '' : @vm : 2 : @vm : '' : @vm : 'keep' : @sm : 'remove'
-   fv = ''
-   call $tk_form('open', ctx, spec, fv, fo)
-   if fo = 'no' then
-      msg = 'the form does not fit this window: nothing was deleted'
-      return
-   end
    dl.note = 'Removed: its directory, its Linux group and its register record' : (if isusr then ', and the Linux user when SD made it' else '') : '. There is no taking this back.'
-   call $tk_form('say', ctx, dl.note, '', '')
-   loop
+   if isusr then
+      spec = 'Delete the account ' : anm<ci> : @fm : '&Run' : @fm : ''
+      spec<-1> = 'home' : @vm : 'Home directory' : @vm : '' : @vm : '' : @vm : 2 : @vm : '' : @vm : 'keep' : @sm : 'remove'
+      fv = ''
+      call $tk_form('open', ctx, spec, fv, fo)
+      if fo = 'no' then
+         msg = 'the form does not fit this window: nothing was deleted'
+         return
+      end
+      call $tk_form('say', ctx, dl.note, '', '')
       call $tk_form('run', ctx, fans, fv, fid)
+      call $tk_form('close', ctx, '', '', '')
       if fans # 'ok' then
-         call $tk_form('close', ctx, '', '', '')
          msg = sysmsg(11821)                                     ;* nothing was run
          return
       end
-      if trim(fv<1>) = anm<ci> then exit
-      dl.why = sysmsg(11810, anm<ci>) : @fm : dl.note             ;* nothing was run: what was typed is not <name>
-      call $tk_form('say', ctx, dl.why, 'name', '')
-   repeat
-   call $tk_form('close', ctx, '', '', '')
+      home.word = fv<1>
+   end else
+      home.word = ''
+   end
    sent = 'delete.account ' : anm<ci>
-   if isusr and fv<2> = 'remove' then sent := ' remove.home'
+   if home.word = 'remove' then sent := ' remove.home'
    sent := ' no.query'
+   if not(isusr) then
+      call $tk_confirm(sent, dl.note, '', res, cmsg)
+      if res # 'run' then
+         msg = cmsg
+         return
+      end
+   end
    use.x = 0
    gosub run.sent
    return

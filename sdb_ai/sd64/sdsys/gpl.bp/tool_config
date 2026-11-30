@@ -28,6 +28,7 @@
 * 22 Nov 26 dm  S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
 * 22 Nov 26 dm  S.301 (owner; Windows row 382): after a change to a parameter that takes effect at a restart, $tk_restart's box asks whether to restart SD
 *               now (why, everyone signed out, Restart or Not now); take.screen takes the page again when Restart was chosen and SD did not restart.
+* 29 Nov 26 dm  S.314: the confirm call passes no name (it asked none; the routine no longer takes one).
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -837,7 +838,6 @@ change.param:
       return
    end
    sent = 'set.config ' : downcase(k) : ' ' : nv
-   typed = ''
    el = ''
    el<-1> = 'Sets ' : k : ' to ' : nv : ' in /etc/sd.conf (now ' : old.f : '; the default is ' : (if pdef<i> = '' then 'none' else pdef<i>) : '). The line is replaced where it is, every other line is kept, and the file as it is now is kept as /etc/sd.conf.bak.'
    if conf.path # '/etc/sd.conf' then
@@ -849,7 +849,7 @@ change.param:
       el<-1> = 'Sessions started after this read the new value. This session, and any that are already running, keep ' : fo : '.'
    end
    el<-1> = 'The root helper makes the change and the verb writes one line to the audit trail.'
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res # 'run' then
       msg = cmsg
       return

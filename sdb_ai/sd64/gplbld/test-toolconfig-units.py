@@ -312,15 +312,16 @@ def checks(raw):
        and "pwrite<i> = twrite<i>" in mr and "pwhy<i> = twhy<i>" in mr and "pmin<i> = tmin<i>" in mr and "pmax<i> = tmax<i>" in mr, " ".join(yes_keys))
     cp = block(pg, "change.param")
     marks = ["screen ask qq width 12 value '' title tt returning nv then got = 1 else got = 0", "ok = (len(nv) <= 7)", "if index('0123456789', nv[q, 1], 1) = 0 then ok = @false", "if ok then ok = (('S' : nv) = 'S0' or nv[1, 1] # '0')",
-             "if ok then ok = ((nv + 0) >= (pmin<i> + 0) and (nv + 0) <= (pmax<i> + 0))", "sent = 'set.config ' : downcase(k) : ' ' : nv", "call $tk_confirm(sent, el, typed, res, cmsg)", "if res # 'run' then",
+             "if ok then ok = ((nv + 0) >= (pmin<i> + 0) and (nv + 0) <= (pmax<i> + 0))", "sent = 'set.config ' : downcase(k) : ' ' : nv", "call $tk_confirm(sent, el, '', res, cmsg)", "if res # 'run' then",
              "call $tk_run(allow, sent, out, stat, err)", "gosub read.all", "if stat = 0 and ('S' : trim(now.f)) = ('S' : nv) then"]
     at = [cp.find(m) for m in marks]
     between = cp[at[7]:at[8]] if all(x >= 0 for x in at) else "?"
     # 17 Nov 26 (S.62 P-4630, the owner's Q9): the status line says 14172 (Making the change) between the answer and the run; it changes nothing the run reads
     between = re.sub(r"\n\s*msg = sysmsg\(14172\)[^\n]*\n\s*call \$tk_frame\(ctx, keys, panes<view>, msg\)[^\n]*", "", between, count=1)
+    # 29 Nov 26 (S.314, the owner: "drop the typed names"): the box is called with no name ('') and the block has no typed variable; Run is the one step.
     ck("CF21", "THE ORDER OF A CHANGE: ask for the value -> check its length, its digits, its leading zero and its range -> build the sentence from the table's name and the checked digits -> the box -> (Cancel returns) -> $tk_run -> read the file and SD again -> say what changed judged by the file, "
-       "with nothing between the box's answer and the run",
-       all(x >= 0 for x in at) and at == sorted(at) and "typed = ''" in cp and "call $tk_wrap" not in between and "gosub" not in between and "call " not in between and "if err # '' then\n      msg = err\n      return" in cp and "k.eff = peff<i>" in cp, repr(at))
+       "with nothing between the box's answer and the run; the box asks no name (S.314: Run is the one step)",
+       all(x >= 0 for x in at) and at == sorted(at) and not re.search(r"^\s*typed\s*=", cp, re.M) and cp.count("call $tk_confirm(") == 1 and "call $tk_wrap" not in between and "gosub" not in between and "call " not in between and "if err # '' then\n      msg = err\n      return" in cp and "k.eff = peff<i>" in cp, repr(at))
     ef = block(pg, "explain.fixed")
     ed = block(pg, "edit.param")
     ck("CF22", "A PARAMETER THAT CANNOT BE CHANGED ONLY EXPLAINS: explain.fixed shows the table's reason, the file SD reads and the line KEY=<value> and when it would take effect, in a box with one button, and has no command, no box that runs, no gosub and no write",
@@ -431,7 +432,8 @@ MUTANTS = [
     ("the page can run another command", "CF10", sub("page", "allow = 'set.config'", "allow = 'set.config sh'")),
     ("the page runs through $tk_runx", "CF10", sub("page", "call $tk_run(allow, sent, out, stat, err)", "call $tk_runx(allow, sent, out, stat, err)")),
     ("the page runs the sentence itself as well", "CF10", sub("page", "   call $tk_run(allow, sent, out, stat, err)\n", "   call $tk_run(allow, sent, out, stat, err)\n   execute sent capturing out\n")),
-    ("the box is skipped", "CF21", sub("page", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res # 'run' then", "   res = 'run'\n   if res # 'run' then")),
+    ("the box is skipped", "CF21", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res # 'run' then", "   res = 'run'\n   if res # 'run' then")),
+    ("the box asks the parameter's name typed (S.314)", "CF21", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res # 'run' then", "   call $tk_confirm(sent, el, k, res, cmsg)\n   if res # 'run' then")),
     ("the digits of the value are not checked", "CF24", sub("page", "      if index('0123456789', nv[q, 1], 1) = 0 then ok = @false\n", "")),
     ("a leading zero is let through", "CF24", sub("page", "   if ok then ok = (('S' : nv) = 'S0' or nv[1, 1] # '0')\n", "")),
     ("the range of the table is not checked", "CF24", sub("page", "   if ok then ok = ((nv + 0) >= (pmin<i> + 0) and (nv + 0) <= (pmax<i> + 0))\n", "")),
