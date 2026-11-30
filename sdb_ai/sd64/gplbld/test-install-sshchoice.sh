@@ -21,7 +21,10 @@
 #   M4  any other answer is asked again (3 where only two are offered, a word, 0) and the next answer counts; input that ends takes the tightest
 #   K1  a saved configuration (or upgrade_over=1): nothing asked, ssh_choice=kept, api_choice=local, allow_ssh and allow_api n
 #   O1-O6  THE SIX OUTCOMES, run through all six blocks: what apt-get, systemctl, ssh-forcecommand and the firewall were asked, and what the summary says
-#   O7  a server installed and "local only": openssh-server is not installed again and nothing removes it
+#          (30 Nov 26, owner "Yes, like Windows": "local only" with a server THIS install added asks ssh-forcecommand --local-only - loopback only - and
+#          the summary says this computer only, firewall or none; O6 holds the firewall caveat for a server that was already there, and only for it)
+#   O7  a server installed and "local only": openssh-server is not installed again, nothing removes it, and it is NOT made local-only (never reconfigured)
+#   O9  --local-only fails: a warning with the command to finish it, no rule for 22, and the summary says local only was NOT completed
 #   O8  an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says there is no ssh server
 #   P1  openssh-server is not in the required package call, and nothing in the installer removes or purges it
 #   P2  a failing openssh-server install stops the install with exit 1 and says so
@@ -62,7 +65,13 @@ if [ "${1:-}" = "--selftest" ]; then
   mut ssh-back-in-required    "s/ libssl-dev openssl python3-dev; then/ libssl-dev openssl openssh-server python3-dev; then/"
   mut boundary-without-sshd   "$B s/^if \[ \"\$sshd_present\" != y \]; then/if false; then/"
   mut enable-without-sshd     "$E s/^if \[ \"\$sshd_present\" != y \]; then/if false; then/"
-  mut local-opens-port        "$E s/^    echo \"Local ssh access only: sshd is left as its package or the box had it, and port 22 is not opened.\"/    fw_allow 22\/tcp || true/"
+  mut local-opens-port        "$E s/^    echo \"Local ssh access only: the ssh server this install added listens on this computer only, and port 22 is not opened.\"/    fw_allow 22\/tcp || true/"
+  mut lo-not-asked            "$E s/^elif sudo \/usr\/local\/sbin\/ssh-forcecommand --local-only; then/elif true; then/"
+  mut lo-on-present-server    "$E s/^elif \[ \"\$sshd_had\" = y \]; then/elif false; then/"
+  mut lo-flag-not-set         "$E s/^    ssh_local_only=y$/    true/"
+  mut lo-fail-goes-quiet      "$E s/^    ssh_local_only=failed$/    true/"
+  mut summary-lo-gone         "$M s/^elif \[ \"\${ssh_local_only:-n}\" = y \]; then/elif false; then/"
+  mut summary-lo-fail-gone    "$M s/^elif \[ \"\${ssh_local_only:-n}\" = failed \]; then/elif false; then/"
   mut no-api-starts-socket    "$S s/^if \[ \"\$api_choice\" = none \]; then/if false; then/"
   mut no-api-left-enabled     "$S s/^    sudo systemctl disable --now sdclient.socket 2>\/dev\/null || true/    true/"
   mut summary-no-server-gone  "$M s/^if \[ \"\$sshd_present\" != y \]; then/if false; then/"
@@ -95,12 +104,12 @@ run() {
   body="$(sub "$ASK")"
   if [ "$which" = all ]; then body="$body"$'\n'"$PKG"$'\n'"$BND"$'\n'"$ENA"$'\n'"$SVC"$'\n'"$SUM"; fi
   : > "$T/log"; rm -f "$T/sshd"; [ "$3" = y ] && : > "$T/sshd"
-  printf '%s' "$2" | OPTS="$OPTS" BLK="$body" LOG="$T/log" MARK="$T/sshd" FWACT="${4:-y}" RC_SSH="${5:-0}" bash -c '
+  printf '%s' "$2" | OPTS="$OPTS" BLK="$body" LOG="$T/log" MARK="$T/sshd" FWACT="${4:-y}" RC_SSH="${5:-0}" RC_LO="${6:-0}" bash -c '
       eval "$OPTS"; YELLOW=""; NC=""; RED=""; sd_api_port=4247; fw_tool=ufw; fw_active=$FWACT; api_fw_added=y
       lg() { { printf "%s" "$1"; shift; printf " %s" "$@"; echo; } >> "$LOG"; }
       read() { [ "${2:-}" = -p ] && echo "PROMPT: $3"; builtin read "$@"; }
       sshd_installed() { [ -e "$MARK" ]; }
-      sudo() { if [ "$1" = /usr/local/sbin/ssh-forcecommand ]; then shift; lg ssh-forcecommand "$@"; else "$@"; fi; }
+      sudo() { if [ "$1" = /usr/local/sbin/ssh-forcecommand ]; then shift; lg ssh-forcecommand "$@"; [ "$1" = --local-only ] && return "$RC_LO"; return 0; else "$@"; fi; }
       apt-get() { lg apt-get "$@"; if [ "$RC_SSH" = 0 ]; then : > "$MARK"; fi; return "$RC_SSH"; }
       systemctl() { lg systemctl "$@"; }
       fw_allow() { lg fw_allow "$@"; }
@@ -164,12 +173,13 @@ row "O1 no ssh server + no API: openssh-server not installed, no ssh-forcecomman
         && "$o" == *"present=n"* && "$o" == *"No ssh server: nothing is enabled and port 22 is not opened."* && "$o" == *"ssh access: NO SSH SERVER"*&& "$o" == *"sudo apt-get install openssh-server  then  sudo /usr/local/sbin/ssh-forcecommand --install"* \
         && "$o" == *"API access: NONE"* && "$o" != *WARNING* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 o=$(run all "2"$'\n'"2"$'\n' n); l=$(calls)
-row "O2 local ssh only + local API: openssh-server installed once, the boundary written, no sshd enable and no rule for 22; the socket started and enabled; summary LOCAL for both" \
-    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|"* && "$l" != *"enable --now ssh"* && "$l" != *fw_allow* && "$l" == *"systemctl start sdclient.socket|systemctl enable sdclient.socket|"* \
-        && "$l" != *disable* && "$o" == *"ssh access: LOCAL only"* && "$o" == *"API access: LOCAL only"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
+row "O2 local ssh only + local API: openssh-server installed once, the boundary written, then --local-only; no sshd enable and no rule for 22; the socket started and enabled; summary: this computer only, and LOCAL API" \
+    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|ssh-forcecommand --local-only|"* && "$l" != *"enable --now ssh"* && "$l" != *fw_allow* && "$l" == *"systemctl start sdclient.socket|systemctl enable sdclient.socket|"* \
+        && "$l" != *disable* && "$o" == *"ssh access: LOCAL only - the ssh server this install added listens on this computer only (127.0.0.1 and ::1)."* && "$o" == *"remote.ssh on"* \
+        && "$o" != *"can still reach port 22"* && "$o" == *"API access: LOCAL only"* && "$o" != *WARNING* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 o=$(run all "3"$'\n'"3"$'\n' n); l=$(calls)
-row "O3 local and remote ssh + local and remote API: openssh-server installed, the boundary, sshd enabled at boot and 22/tcp allowed; the socket started; summary ENABLED and OPEN" \
-    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|"* && "$l" == *"systemctl enable --now ssh|fw_allow 22/tcp|"* && "$l" == *"systemctl start sdclient.socket|"* \
+row "O3 local and remote ssh + local and remote API: openssh-server installed, the boundary, sshd enabled at boot and 22/tcp allowed, never --local-only; the socket started; summary ENABLED and OPEN" \
+    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|"* && "$l" == *"systemctl enable --now ssh|fw_allow 22/tcp|"* && "$l" == *"systemctl start sdclient.socket|"* && "$l" != *local-only* \
         && "$o" == *"ssh access: ENABLED"* && "$o" == *"API access: OPEN"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 o=$(run all "1"$'\n'"3"$'\n' n); l=$(calls)
 row "O4 no ssh server + local and remote API: nothing for sshd, the API started; the summary names both" \
@@ -177,12 +187,19 @@ row "O4 no ssh server + local and remote API: nothing for sshd, the API started;
 o=$(run all "3"$'\n'"1"$'\n' n); l=$(calls)
 row "O5 local and remote ssh + no API: sshd enabled and 22 allowed; the socket disabled, not started" \
     "$([[ "$l" == *"fw_allow 22/tcp|"* && "$l" == *"systemctl disable --now sdclient.socket|"* && "$l" != *"start sdclient.socket"* && "$o" == *"ssh access: ENABLED"* && "$o" == *"API access: NONE"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
-o=$(run all "2"$'\n'"1"$'\n' n n); l=$(calls)
-row "O6 local ssh only with NO active firewall: no rule added, and the summary says other computers can still reach port 22 (it does not claim a firewall)" \
-    "$([[ "$l" != *fw_allow* && "$o" == *"no firewall is"* && "$o" == *"can still reach port 22"* && "$o" != *"no ufw rule"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
+o=$(run all "1"$'\n'"1"$'\n' y n); l=$(calls)
+o2=$(run all "2"$'\n'"1"$'\n' n n); l2=$(calls)
+row "O6 local ssh only with NO active firewall: a server that was already there gets no rule and the caveat (other computers can still reach port 22); one this install added is loopback only, no caveat" \
+    "$([[ "$l" != *fw_allow* && "$l" != *local-only* && "$o" == *"no firewall is"* && "$o" == *"can still reach port 22"* && "$o" != *"no ufw rule"* \
+        && "$l2" == *"ssh-forcecommand --local-only|"* && "$l2" != *fw_allow* && "$o2" == *"listens on this computer only"* && "$o2" != *"can still reach port 22"* ]] && echo 0 || echo 1)" "calls: $l / $l2 out: $o / $o2"
 o=$(run all $'\n'$'\n' y); l=$(calls)
-row "O7 a server already installed, Enter twice: local ssh only and no API; openssh-server NOT installed again, said kept; the boundary written; nothing removed" \
-    "$([[ "$l" != *apt-get* && "$l" == "ssh-forcecommand --install|"* && "$o" == *"ssh=local api=none "* && "$o" == *"present=y"* && "$o" == *"it is kept."* ]] && echo 0 || echo 1)" "calls: $l out: $o"
+row "O7 a server already installed, Enter twice: local ssh only and no API; openssh-server NOT installed again, said kept; the boundary written; never made local-only; nothing removed" \
+    "$([[ "$l" != *apt-get* && "$l" == "ssh-forcecommand --install|"* && "$l" != *local-only* && "$o" == *"ssh=local api=none "* && "$o" == *"present=y"* && "$o" == *"it is kept."* \
+        && "$o" == *"the ssh server that was already installed is left as the box had it"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
+o=$(run all "2"$'\n'"1"$'\n' n y 0 1); l=$(calls)
+row "O9 --local-only fails: a WARNING with the command to finish it, no rule for 22, and the summary says local only was NOT completed" \
+    "$([[ "$l" == *"ssh-forcecommand --local-only|"* && "$l" != *fw_allow* && "$o" == *"WARNING: the ssh server this install added could not be made to listen on this computer only"* \
+        && "$o" == *"ssh access: LOCAL only was NOT completed"* && "$o" == *"sudo /usr/local/sbin/ssh-forcecommand --local-only"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 : > "$H/sd.conf"; o=$(run all "3"$'\n'"3"$'\n' n); l=$(calls); rm -f "$H/sd.conf"
 row "O8 an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says no ssh server" \
     "$([[ "$o" != *PROMPT:* && "$l" != *apt-get* && "$l" != *ssh-forcecommand* && "$l" != *fw_allow* && "$o" == *"NO SSH SERVER"* ]] && echo 0 || echo 1)" "calls: $l out: $o"

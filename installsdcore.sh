@@ -3221,6 +3221,11 @@ fi
 # the ssh SERVICE on (at boot) and opens port 22, when the operator asked for it.
 # 29 Nov 26  S.315: by the menu's three answers.  "local ssh access only" is today's "no" on a machine with a server: sshd as its package or the box left
 #            it (a server this install added is started and enabled at boot by its own package), no rule for 22.  "no ssh server" touches nothing.
+# 30 Nov 26  S.315 (owner, 30 Nov 2026: "Yes, like Windows" - SD Core for Windows scopes only an ssh server SD installed to 127.0.0.1): a server THIS
+#            install added (sshd_had=n) is made to listen on 127.0.0.1 and ::1 only, by ssh-forcecommand --local-only (SD's own sshd_config.d drop-in,
+#            checked with sshd -T, the listener restarted, what listens read back), so "local only" no longer depends on a firewall being on.  A server
+#            that was already there is never reconfigured ("SD does not reconfigure an ssh server it did not install").  remote.ssh on takes it out.
+ssh_local_only=n
 # SSH-ENABLE-BEGIN
 if [ "$sshd_present" != y ]; then
     echo "No ssh server: nothing is enabled and port 22 is not opened."
@@ -3231,8 +3236,17 @@ elif [ "$allow_ssh" = "y" ]; then
 elif [ "$keep_access" = y ]; then
     # 14 Nov 26: an upgrade did not ask, so "was not enabled" read as a change; the summary says "kept as it was" too.
     echo "ssh access kept as it was before the upgrade (sshd left as the box had it)."
+elif [ "$sshd_had" = y ]; then
+    echo "Local ssh access only: the ssh server that was already installed is left as the box had it, and port 22 is not opened."
+elif sudo /usr/local/sbin/ssh-forcecommand --local-only; then
+    ssh_local_only=y
+    echo "Local ssh access only: the ssh server this install added listens on this computer only, and port 22 is not opened."
 else
-    echo "Local ssh access only: sshd is left as its package or the box had it, and port 22 is not opened."
+    ssh_local_only=failed
+    printf "%b\n" "$YELLOW"
+    echo "WARNING: the ssh server this install added could not be made to listen on this computer only (see the message above)."
+    echo "Port 22 is not opened; to try again:  sudo /usr/local/sbin/ssh-forcecommand --local-only"
+    printf "%b\n" "$NC"
 fi
 # SSH-ENABLE-END
 #
@@ -3668,6 +3682,12 @@ elif [ "$allow_ssh" = "y" ]; then
     fi
 elif [ "$keep_access" = y ]; then
     echo "ssh access: kept as it was before the upgrade - sshd and port 22 left as the box had them."
+elif [ "${ssh_local_only:-n}" = y ]; then
+    echo "ssh access: LOCAL only - the ssh server this install added listens on this computer only (127.0.0.1 and ::1)."
+    echo "  To let other computers in later, as sdsys:  remote.ssh on"
+elif [ "${ssh_local_only:-n}" = failed ]; then
+    echo "ssh access: LOCAL only was NOT completed - the ssh server this install added may still listen for other computers;"
+    echo "  no rule for 22 was added.  To finish it:  sudo /usr/local/sbin/ssh-forcecommand --local-only"
 elif [ "$fw_active" = y ]; then
     echo "ssh access: LOCAL only - the ssh server is installed and no $fw_tool rule for 22 was added."
 else

@@ -2013,8 +2013,9 @@ def main():
          ["0.0.0.0:4247", "ufw allow 4247/tcp\n", "4243"]),
         (["remote-api", "off"], ["systemctl disable --now sdclient.socket", "ufw delete allow 4247/tcp"],
          ["ListenStream", "ufw allow 4247/tcp\n", "4243"]),
-        (["remote-ssh", "on"], ["ufw allow 22/tcp"], ["delete", "4247"]),
-        (["remote-ssh", "off"], ["ufw delete allow 22/tcp"], ["ufw allow 22/tcp\n", "systemctl"]),
+        # 30 Nov 26 S.315: on takes the local-only drop-in out (before the rule); off never puts it back.
+        (["remote-ssh", "on"], ["ssh-forcecommand --not-local-only\nsd-elevate: ufw allow 22/tcp"], ["delete", "4247", "--local-only\n"]),
+        (["remote-ssh", "off"], ["ufw delete allow 22/tcp"], ["ufw allow 22/tcp\n", "systemctl", "local-only"]),
     ]
     for argv, needles, forbidden in REMOTE_CONTENT:
         code, out = run(argv)

@@ -621,6 +621,16 @@ if [ -x /usr/local/sbin/ssh-forcecommand ]; then
     sudo rm -f /usr/local/sbin/ssh-forcecommand
     echo "Removed /usr/local/sbin/ssh-forcecommand."
 fi
+# 30 Nov 26  S.315: THE LOCAL-ONLY DROP-IN STAYS.  An install with "local ssh access only" made the ssh server it added listen on this computer only
+#            (/etc/ssh/sshd_config.d/zz-sd-local-only.conf).  The server stays installed, and taking the file out would open it to other computers on the
+#            way out - SD Core for Windows' uninstaller leaves its 127.0.0.1 rule for the same reason ("an uninstaller must not open a network port on a
+#            machine on its way out").  It is said, with the two commands that open it.  A later install of SD writes the same file again or not at all.
+# LOCAL-ONLY-KEEP-BEGIN
+if sudo test -f /etc/ssh/sshd_config.d/zz-sd-local-only.conf; then
+    echo "Kept: the ssh server SD installed still listens on this computer only (/etc/ssh/sshd_config.d/zz-sd-local-only.conf)."
+    echo "  To let other computers reach it:  sudo rm /etc/ssh/sshd_config.d/zz-sd-local-only.conf  and restart ssh (ssh.socket on Ubuntu)."
+fi
+# LOCAL-ONLY-KEEP-END
 # 01 Nov 26 dm - S.95: --remove above took out BOTH fences, the sshd block first and the two PAM lines after it.  The secret and the recovery codes go always (they are SD's
 #            and belong to nothing once the fence is out); the module goes only when the fences are known to be out, because a PAM line naming a missing module would fail
 #            the sign-in of sdsys (the line is guarded to that user, nobody else's).  A reinstall starts with the sdsys ssh door shut.

@@ -13,16 +13,25 @@ After LC2.0-0 - in progress
                            With no ssh server nothing is written for sshd and port 22 is not opened, and the closing
                            summary says how to add one. No API leaves the API socket stopped and disabled, as
                            remote.api off does. With the configuration kept, the uninstaller now notes an API that
-                           is off, and the next install keeps it off.
+                           is off, and the next install keeps it off. An ssh server the installer adds for local ssh
+                           access only listens on this computer only (127.0.0.1 and ::1), from SD's own file
+                           /etc/ssh/sshd_config.d/zz-sd-local-only.conf: the installer checks with sshd -T that the
+                           whole configuration comes to those two addresses, restarts the listener (ssh.socket on
+                           Ubuntu, ssh.service on Debian) and reads back what is listening. remote.ssh on takes the
+                           file out before it adds the rule for port 22, and remote.ssh with no word shows where sshd
+                           listens.
              Why         - The owner, 29 Nov 2026: Windows gives six outcomes and "Linux should never have deviated
                            from that.  If the ssh server is already installed it is not removed and the question to
                            ask about installing the ssh server is not asked", asked as "three options for ssh ...
-                           and then the same type of question for API".
-             Does NOT    - Remove an ssh server that is already installed, or close a firewall rule for port 22
-                           that was already there. Local ssh access only adds no rule for port 22; it keeps other
-                           computers out only when a firewall (ufw or firewalld) is active. An upgrade that keeps
-                           the configuration still asks nothing: ssh is left as the machine has it and the API is
-                           kept open, local or off as it was.
+                           and then the same type of question for API". On local only for a server SD installs, 30 Nov
+                           2026: "Yes, like Windows" (SD Core for Windows scopes such a server to 127.0.0.1).
+             Does NOT    - Remove an ssh server that is already installed, close a firewall rule for port 22 that
+                           was already there, or reconfigure a server that was already installed: with such a server
+                           local ssh access only adds no rule for port 22 and keeps other computers out only when a
+                           firewall (ufw or firewalld) is active. remote.ssh off does not put the local-only file
+                           back, and the uninstaller leaves it, so a server SD installed is not opened to other
+                           computers on the way out. An upgrade that keeps the configuration still asks nothing: ssh
+                           is left as the machine has it and the API is kept open, local or off as it was.
 
 29 Nov 26  THE ADMINISTRATOR PAGES NO LONGER ASK YOU TO TYPE A NAME: RUN IN THE BOX IS THE ONE STEP.
 

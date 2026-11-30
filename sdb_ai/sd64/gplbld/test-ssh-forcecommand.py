@@ -35,6 +35,11 @@ transcript says so.  Two kinds of row cover it:
 17 Nov 26 (S.62 LC3): five STRUCTURE rows for the key arm (sdsshnokey, PubkeyAuthentication no) - one arm, one keyword, after the
 sdsys arm and before the Match Group sdusers arms.  What the real sshd does with it is test-sshd-sdsys.py, section KEY.
 
+30 Nov 26 (S.315): rows 13b drive the local-only drop-in (--local-only, --not-local-only, --local-only-state) against a
+scratch config that Includes "<config>.d/*.conf", with the stub's -T answer as sshd's view; rows 14c ask the REAL sshd.
+The three ORDER rows now compare keywords without case: OpenSSH 10.2 (Ubuntu 26.04) prints them in lower case, and the
+rows failed there on the committed code too.
+
 And --refuse, the mode the refusal arm runs, is driven directly: it must exit
 non-zero, name the user, and take its wording from the message file rather than
 carry a copy.  A row drives it with the message file missing too, because a
@@ -56,9 +61,14 @@ SFTP_PATH = "/usr/local/sdsys/bin/sd-sftp"                         # S.242 stage
 
 # A stub sshd: `sshd -t -f FILE`.  Exits 0, or 1 when STUB_FAIL=1, so the
 # rollback path can be driven without a config sshd would genuinely reject.
+# 30 Nov 26 (S.315): `sshd -T` prints STUB_T (printf %b), the effective
+# configuration --local-only reads its listen addresses from.
 STUB_SSHD = """#!/bin/bash
+if [ "$1" = -T ]; then printf '%b' "${STUB_T:-}"; fi
 exit ${STUB_FAIL:-0}
 """
+LOOPBACK_T = "port 22\\nlistenaddress 127.0.0.1:22\\nlistenaddress [::1]:22\\n"
+LOCAL_ONLY_NAME = "zz-sd-local-only.conf"
 
 PRISTINE = """# a perfectly ordinary sshd_config
 Port 22
@@ -81,8 +91,10 @@ def skip(desc, why):
 
 
 def run(mode, config, *, sshd, force_cmd=None, stub_fail=False,
-        refuse_bin=None, msg_dir=None):
+        refuse_bin=None, msg_dir=None, stub_t=None):
     env = dict(os.environ)
+    if stub_t is not None:
+        env["STUB_T"] = stub_t
     env["SD_SSHD_CONFIG"] = config
     env["SD_SSHD_BIN"] = sshd            # set => authoritative (empty => none)
     env["SD_SSH_FORCECOMMAND"] = force_cmd if force_cmd is not None else sshd
@@ -322,6 +334,49 @@ def main():
     record("state", "and it names the file it could not read",
            os.path.join(tmp, "no-such-dir", "10074") in said)
 
+    # 13b. 30 Nov 26 (S.315, owner "Yes, like Windows"): THE LOCAL-ONLY DROP-IN.  A scratch config that
+    #      Includes "<config>.d/*.conf" is the helper's stand-in for /etc/ssh/sshd_config; the stub's -T
+    #      answer is what sshd would make of the whole configuration.
+    lcfg = os.path.join(tmp, "lo_config")
+    ldir = lcfg + ".d"
+    lfile = os.path.join(ldir, LOCAL_ONLY_NAME)
+    write(lcfg, f"Include {ldir}/*.conf\n" + PRISTINE)
+    code, out = run("--local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
+    body = read(lfile) if os.path.exists(lfile) else ""
+    listens = [ln for ln in body.splitlines() if ln.strip() and not ln.startswith("#")]
+    record("allow", "--local-only writes SD's drop-in and exits 0 when sshd says loopback only",
+           code == 0 and listens == ["ListenAddress 127.0.0.1", "ListenAddress ::1"])
+    record("state", "the drop-in is mode 0644", os.path.exists(lfile) and (os.stat(lfile).st_mode & 0o777) == 0o644)
+    record("state", "it prints what sshd -T says it will listen on", "127.0.0.1:22 [::1]:22" in out)
+    _, st = run("--local-only-state", lcfg, sshd=stub)
+    record("state", "--local-only-state says yes while it is there", st.strip() == "local-only: yes")
+    code, _ = run("--remove", lcfg, sshd=stub)
+    record("state", "--remove (the uninstaller's) leaves the drop-in: nothing is opened on the way out",
+           code == 0 and os.path.exists(lfile))
+    code, out = run("--not-local-only", lcfg, sshd=stub)
+    _, st = run("--local-only-state", lcfg, sshd=stub)
+    record("allow", "--not-local-only takes it out, and the state says no",
+           code == 0 and not os.path.exists(lfile) and st.strip() == "local-only: no")
+    code, out = run("--not-local-only", lcfg, sshd=stub)
+    record("state", "--not-local-only with nothing there exits 0 and says so", code == 0 and "nothing to take out" in out)
+    code, out = run("--local-only", lcfg, sshd=stub,
+                    stub_t=LOOPBACK_T + "listenaddress 0.0.0.0:22\\n")
+    record("refuse", "another ListenAddress keeps sshd reachable: --local-only fails and takes its file out again",
+           code == 1 and not os.path.exists(lfile) and "reachable from other computers" in out)
+    code, out = run("--local-only", lcfg, sshd=stub, stub_t="port 22\\n")
+    record("refuse", "sshd -T names no address: --local-only fails and takes its file out again",
+           code == 1 and not os.path.exists(lfile))
+    code, out = run("--local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T, stub_fail=True)
+    record("refuse", "sshd -t rejects the configuration with the drop-in: fails, file taken out",
+           code == 1 and not os.path.exists(lfile))
+    ncfg = os.path.join(tmp, "noinc_config")
+    write(ncfg, PRISTINE)
+    code, out = run("--local-only", ncfg, sshd=stub, stub_t=LOOPBACK_T)
+    record("refuse", "a config that does not Include the drop-in directory: REFUSED (exit 2), nothing written",
+           code == 2 and not os.path.exists(os.path.join(ncfg + ".d", LOCAL_ONLY_NAME)) and "does not Include" in out)
+    code, out = run("--local-only", lcfg, sshd="", stub_t=LOOPBACK_T)
+    record("refuse", "no sshd to check with: REFUSED (exit 2), nothing written", code == 2 and not os.path.exists(lfile))
+
     # 14. THE ORDER ROW: the real sshd on this machine, not our own string.
     #     Two identical Match arms with different ForceCommands; whichever the
     #     server reports is the rule the block is built on.  Match User, not
@@ -360,7 +415,7 @@ def main():
             else:
                 print(f"  ({real_sshd} -T reported: {lines[0]})")
                 record("order", "sshd takes the FIRST matching arm's ForceCommand",
-                       lines[0] == "ForceCommand /bin/sd-first")
+                       lines[0].lower() == "forcecommand /bin/sd-first")   # 30 Nov 26: OpenSSH 10.2 prints keywords in lower case
 
             # 14b. S.242 stage 2, the assumption under the Subsystem line: a Subsystem
             #      inside a Match arm is ACCEPTED by this sshd (-t exits 0) and, for a
@@ -385,9 +440,22 @@ def main():
             rc_out, got_out = subsystem_for(who + "-not-a-user")
             print(f"  (-T for {who}: {got_in}; for another user: {got_out})")
             record("order", "a matching user's Subsystem is the arm's, not the global one",
-                   rc_in == 0 and got_in == [f"Subsystem sftp {SFTP_PATH}"])
+                   rc_in == 0 and [g.lower() for g in got_in] == [f"subsystem sftp {SFTP_PATH}".lower()])
             record("order", "a user the arm does not match keeps the global Subsystem line",
-                   rc_out == 0 and got_out == ["Subsystem sftp /usr/lib/openssh/sftp-server"])
+                   rc_out == 0 and [g.lower() for g in got_out] == ["subsystem sftp /usr/lib/openssh/sftp-server"])
+
+            # 14c. 30 Nov 26 (S.315): what the REAL sshd makes of SD's local-only drop-in.  ListenAddress adds
+            #      up across every line, so the drop-in alone gives loopback only and one more line anywhere
+            #      keeps sshd reachable - which --local-only must see from sshd -T, not from its own file.
+            rcfg = os.path.join(tmp, "real_lo")
+            write(rcfg, f"Include {rcfg}.d/*.conf\nHostKey {hostkey}\n")
+            code, out = run("--local-only", rcfg, sshd=real_sshd)
+            record("order", "with SD's drop-in the real sshd -T says loopback only, and --local-only exits 0",
+                   code == 0 and "127.0.0.1:22" in out and "0.0.0.0" not in out)
+            write(rcfg, f"Include {rcfg}.d/*.conf\nHostKey {hostkey}\nListenAddress 0.0.0.0\n")
+            code, out = run("--local-only", rcfg, sshd=real_sshd)
+            record("order", "the real sshd adds sshd_config's own ListenAddress to the drop-in's, and --local-only refuses that",
+                   code == 1 and "0.0.0.0:22" in out and not os.path.exists(os.path.join(rcfg + ".d", LOCAL_ONLY_NAME)))
     else:
         skip("sshd takes the FIRST matching arm's ForceCommand",
              "no sshd binary and/or no ssh-keygen on this machine")

@@ -3,6 +3,12 @@
 # ssh-forcecommand.sh - the ssh half of the SD boundary for SD Core for Linux.
 #
 # START-HISTORY:
+# 30 Nov 26 dm S.315 (owner, 30 Nov 2026, on local-only ssh: "Yes, like Windows" - SD Core for Windows scopes only an ssh server SD installed to 127.0.0.1):
+#           --local-only writes SD's own drop-in sshd_config.d/zz-sd-local-only.conf (ListenAddress 127.0.0.1 and ::1), checks with sshd -t and sshd -T that
+#           sshd would then listen on loopback only (another ListenAddress anywhere in the configuration would keep it reachable: the file is taken out and it
+#           fails), restarts the listener (ssh.socket where Ubuntu activates sshd from it, else ssh.service) and reads what is listening.  --not-local-only
+#           takes the file out (remote.ssh on); --local-only-state reports it.  --remove does NOT take it out: the uninstaller leaves an ssh server SD installed
+#           listening on this computer only, as Windows' uninstaller leaves its rule ("an uninstaller must not open a network port on a machine on its way out").
 # 18 Nov 26 dm S.267: --refuse runs /usr/local/bin/sd-sdsys instead of refusing when the requested command is exactly sd-sdsys (a listed user reaching SDSYS from
 #           this computer; the root helper behind the wrapper decides, and refuses everyone else).  No change to the block sshd is given.
 # 17 Nov 26 dm S.62 (LC3, the owner's decision of 17 Nov 2026: key sign-in is off as delivered for the accounts SD makes, and the administrator turns it on per account): a
@@ -175,6 +181,14 @@
 #   ssh-forcecommand.sh --install   write the block, validate, reload sshd
 #   ssh-forcecommand.sh --remove    take SD's block back out, validate, reload
 #   ssh-forcecommand.sh --refuse    the refusal arm's ForceCommand: say 10074, exit 1
+#   ssh-forcecommand.sh --local-only        SD's drop-in: sshd listens on 127.0.0.1 and ::1 only
+#   ssh-forcecommand.sh --not-local-only    take that drop-in out again (remote.ssh on)
+#   ssh-forcecommand.sh --local-only-state  print "local-only: yes" or "local-only: no"
+#
+# THE LOCAL-ONLY DROP-IN (S.315) is the one file this script writes in sshd_config.d, and only for an ssh server
+# the installer itself installed with "local ssh access only".  ListenAddress is the one keyword sshd ADDS UP from
+# every line rather than taking the first, so a drop-in narrows the addresses only while no other line names
+# one; --local-only asks sshd -T what the whole configuration comes to and refuses anything but loopback.
 #
 # Exit 0 done (or nothing to do), 1 failed (and --refuse), 2 refused.
 #
@@ -238,6 +252,13 @@ else PAM_DIR="$CONFIG.pam.d"
 fi
 # The form of the sdsys arm block_lines writes: closed (DenyUsers) or open (the keywords below).  Set by the mode that is run.
 SDSYS_MODE=closed
+# S.315.  SD's local-only drop-in.  Beside a scratch config (the test) it is "$CONFIG.d/<name>", which that config must Include,
+# so a run against a scratch file never reaches the real directory.
+LOCAL_ONLY_NAME=zz-sd-local-only.conf
+if [[ $CONFIG == "$REAL_CONFIG" ]]; then LOCAL_ONLY_FILE=/etc/ssh/sshd_config.d/$LOCAL_ONLY_NAME
+else LOCAL_ONLY_FILE="$CONFIG.d/$LOCAL_ONLY_NAME"
+fi
+LOCAL_ONLY_DIR=${LOCAL_ONLY_FILE%/*}
 # The connection sshd -T is asked about: the user, and a documentation address (192.0.2.0/24) that no Match Address of an administrator's names.
 EFFECTIVE_SPEC="user=sdsys,host=sdcheck,addr=192.0.2.1"
 
@@ -459,6 +480,76 @@ commit_file() {
 }
 
 production() { [[ $CONFIG == "$REAL_CONFIG" ]]; }
+
+# ------------------------------------------------------- S.315: local-only ssh
+
+local_only_lines() {
+  printf '%s\n' \
+    '# SD Core for Linux: "local ssh access only" for an ssh server its installer installed (ssh-forcecommand --local-only).' \
+    '# remote.ssh on takes this file out.  The uninstaller leaves it, so the server is not opened to other computers on the way out.' \
+    'ListenAddress 127.0.0.1' \
+    'ListenAddress ::1'
+}
+
+# Does the config read the drop-in directory?  Debian's and Ubuntu's sshd_config start "Include /etc/ssh/sshd_config.d/*.conf";
+# without such a line a file there would change nothing, and claiming local-only would be false.
+includes_dropins() {
+  awk -v want="$LOCAL_ONLY_DIR/*.conf" '
+    tolower($1) == "include" { for (i = 2; i <= NF; i++) if ($i == want) found = 1 }
+    END { exit (found ? 0 : 1) }' "$CONFIG"
+}
+
+# The addresses sshd would listen on, from `sshd -T` (the whole configuration, includes and all), one per line, "addr:port".
+# Fails when sshd -T fails or reports none.
+listen_addrs() {
+  local sshd=$1 out
+  out=$("$sshd" -T -f "$CONFIG" 2>&1) || { printf '%s' "$out"; return 1; }
+  out=$(printf '%s\n' "$out" | awk 'tolower($1) == "listenaddress" { print $2 }')
+  [[ -n $out ]] || return 1
+  printf '%s\n' "$out"
+}
+
+# Every "addr:port" (or "[addr]:port") on stdin is loopback: 127.0.0.0/8 or ::1.  An empty list is not.
+all_loopback() {
+  awk '{ a = $1
+         if (a ~ /^\[/) { sub(/^\[/, "", a); sub(/\].*$/, "", a) } else { sub(/:[0-9]+$/, "", a) }
+         n++; if (!(a ~ /^127\./ || a == "::1")) bad++ }
+       END { exit (n > 0 && bad == 0 ? 0 : 1) }'
+}
+
+# A changed ListenAddress needs a RESTART, not a reload.  Ubuntu 24.04 and later start sshd from ssh.socket, whose addresses a
+# generator makes from sshd's ListenAddress at daemon-reload; the running ssh.service is stopped first (sessions already open
+# survive: the unit's KillMode is process) so the socket can be restarted, and the next connection starts it again.  Debian 13
+# runs ssh.service directly.
+restart_listener() {
+  local unit
+  systemctl daemon-reload 2>/dev/null || say "systemctl daemon-reload failed"
+  if systemctl is-enabled --quiet ssh.socket 2>/dev/null || systemctl is-active --quiet ssh.socket 2>/dev/null; then
+    systemctl is-active --quiet ssh.service 2>/dev/null && systemctl stop ssh.service 2>/dev/null
+    if systemctl restart ssh.socket 2>/dev/null; then say "restarted ssh.socket (its addresses come from sshd's ListenAddress)"
+    else say "could not restart ssh.socket; the addresses apply at its next start"
+    fi
+    return 0
+  fi
+  for unit in ssh sshd; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      if systemctl restart "$unit" 2>/dev/null; then say "restarted $unit.service"
+      else say "could not restart $unit.service; the addresses apply at its next start"
+      fi
+      return 0
+    fi
+  done
+  say "sshd is not running; the addresses apply whenever it next starts"
+}
+
+# What is listening on sshd's port now, read from the kernel (ss), "addr:port" per line; empty when nothing is or ss is absent.
+listening_now() {
+  local sshd=$1 port
+  port=$("$sshd" -T -f "$CONFIG" 2>/dev/null | awk 'tolower($1) == "port" { print $2; exit }')
+  [[ -n $port ]] || port=22
+  command -v ss >/dev/null 2>&1 || return 0
+  ss -Hltn "sport = :$port" 2>/dev/null | awk '{ print $4 }'
+}
 # Root is wanted for a change to either real file.
 real_files() { [[ $CONFIG == "$REAL_CONFIG" || $PAM_FILE == "$REAL_PAM_FILE" ]]; }
 
@@ -653,7 +744,7 @@ print_block() {
 # ------------------------------------------------------------------------ main
 
 MODE=${1:-}
-[[ -n $MODE ]] || die "no mode; want --check, --install, --remove, --refuse, --open-sdsys, --close-sdsys, --sdsys-state or --clean-legacy"
+[[ -n $MODE ]] || die "no mode; want --check, --install, --remove, --refuse, --open-sdsys, --close-sdsys, --sdsys-state, --clean-legacy, --local-only, --not-local-only or --local-only-state"
 
 case $MODE in
 
@@ -848,7 +939,68 @@ case $MODE in
     exit 0
     ;;
 
+  # S.315.  See "THE LOCAL-ONLY DROP-IN" above.  Exit 0 written and sshd says loopback only; 2 refused (nothing written);
+  # 1 failed (the file is taken out again, or - only after the restart - the kernel shows sshd reachable from other computers).
+  --local-only)
+    if production && [[ ${EUID:-$(id -u)} -ne 0 ]]; then
+      die "must run as root to write $LOCAL_ONLY_FILE"
+    fi
+    [[ -f $CONFIG ]] || die "no $CONFIG - there is no ssh server's configuration to make local-only"
+    includes_dropins || die "$CONFIG does not Include $LOCAL_ONLY_DIR/*.conf, so a file there would change nothing; not writing it"
+    sshd=$(find_sshd) || die "no sshd binary found to check the result with; refusing to write $LOCAL_ONLY_FILE blind"
+    say "local-only file   $LOCAL_ONLY_FILE"
+    if [[ -f $LOCAL_ONLY_FILE ]]; then say "local-only file   present (before)"; else say "local-only file   absent (before)"; fi
+    install -d -m 0755 "$LOCAL_ONLY_DIR" || fail "could not make $LOCAL_ONLY_DIR"
+    local_only_lines > "$LOCAL_ONLY_FILE" || fail "could not write $LOCAL_ONLY_FILE"
+    chmod 0644 "$LOCAL_ONLY_FILE"
+    if ! out=$(validate "$sshd" "$CONFIG"); then
+      rm -f -- "$LOCAL_ONLY_FILE"
+      fail "sshd -t rejected the configuration with the local-only file (it was taken out again). sshd said: ${out:-<nothing>}"
+    fi
+    if ! addrs=$(listen_addrs "$sshd"); then
+      rm -f -- "$LOCAL_ONLY_FILE"
+      fail "sshd -T could not say which addresses it would listen on (the local-only file was taken out again): ${addrs:-<nothing>}"
+    fi
+    say "sshd -T listens   $(printf '%s' "$addrs" | tr '\n' ' ')"
+    if ! printf '%s\n' "$addrs" | all_loopback; then
+      rm -f -- "$LOCAL_ONLY_FILE"
+      fail "another ListenAddress in sshd's configuration keeps it reachable from other computers; the local-only file was taken out again"
+    fi
+    say "LOCAL ONLY - sshd listens on this computer only (127.0.0.1 and ::1)"
+    if production; then
+      restart_listener
+      now=$(listening_now "$sshd")
+      if [[ -z $now ]]; then
+        say "listening now     (nothing on sshd's port, or ss is not installed: not measured)"
+      else
+        say "listening now     $(printf '%s' "$now" | tr '\n' ' ')"
+        printf '%s\n' "$now" | all_loopback || fail "sshd's configuration is local-only, but the kernel shows it listening for other computers too"
+      fi
+    fi
+    exit 0
+    ;;
+
+  --not-local-only)
+    if production && [[ ${EUID:-$(id -u)} -ne 0 ]]; then
+      die "must run as root to remove $LOCAL_ONLY_FILE"
+    fi
+    if [[ ! -f $LOCAL_ONLY_FILE ]]; then
+      say "no local-only file ($LOCAL_ONLY_FILE); nothing to take out"
+      exit 0
+    fi
+    rm -f -- "$LOCAL_ONLY_FILE"
+    [[ -f $LOCAL_ONLY_FILE ]] && fail "$LOCAL_ONLY_FILE is still there after the removal"
+    say "REMOVED - $LOCAL_ONLY_FILE; sshd listens on the addresses the rest of its configuration names"
+    production && restart_listener
+    exit 0
+    ;;
+
+  --local-only-state)
+    if [[ -f $LOCAL_ONLY_FILE ]]; then echo "local-only: yes"; else echo "local-only: no"; fi
+    exit 0
+    ;;
+
   *)
-    die "unknown mode '$MODE'; want --check, --install, --remove, --refuse, --open-sdsys, --close-sdsys, --sdsys-state or --clean-legacy"
+    die "unknown mode '$MODE'; want --check, --install, --remove, --refuse, --open-sdsys, --close-sdsys, --sdsys-state, --clean-legacy, --local-only, --not-local-only or --local-only-state"
     ;;
 esac

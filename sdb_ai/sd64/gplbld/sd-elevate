@@ -3,6 +3,9 @@
 # sd-elevate - the single privileged helper for SD Core for Linux.
 #
 # START-HISTORY:
+# 30 Nov 26 dm - S.315 (owner, 30 Nov 2026: "Yes, like Windows"): remote-ssh on first takes out the local-only drop-in an install wrote for an ssh server
+#                it added ("$SSH_FC --not-local-only"), so the rule it adds reaches a server that listens for other computers; off does not put it back.
+#                remote-ssh show says where sshd listens, and OFF while the drop-in is there.
 # 22 Nov 26 dm - S.301 (Windows row 382; the owner, 22 Nov 2026, warned that it is a wider permission than delivered: "Working Restart button"): sd-restart, no
 #                argument.  It hands systemd the restart of sd.service (systemctl restart --no-block) and returns: the session that asked is ended by the stop
 #                like every other, so the helper cannot wait for it.  The administrator's only (sudo's caller is sdsys, or a root run with no sudo); refused
@@ -661,7 +664,12 @@ ssh_show() {
   [[ $fw != absent ]] && rules=$(fw_ssh_rules | tr '\n' ';')
   printf 'ssh server     : %s\n' "${sshd:-unknown}"
   printf 'firewall       : %s %s; rules allowing ssh: %s\n' "$FW" "$fw" "${rules:-none}"
-  if [[ $fw != active-deny ]]; then
+  local lonly=no
+  [[ -x $SSH_FC ]] && [[ $("$SSH_FC" --local-only-state 2>/dev/null) == 'local-only: yes' ]] && lonly=yes
+  printf 'listens on     : %s\n' "$([[ $lonly == yes ]] && echo 'this computer only (SD'"'"'s local-only file)' || echo 'the addresses sshd_config names')"
+  if [[ $lonly == yes ]]; then
+    verdict="OFF (sshd listens on this computer only)"
+  elif [[ $fw != active-deny ]]; then
     verdict="NOT GATED BY THIS MACHINE'S FIREWALL"
   elif [[ -n $rules ]]; then
     verdict=ON
@@ -684,6 +692,11 @@ remote_ssh() {
     fi
   fi
   if [[ $mode == on ]]; then
+    # 30 Nov 26 S.315: an ssh server the installer added for "local ssh access only" listens on 127.0.0.1 and ::1 alone (SD's
+    # drop-in); a firewall rule would reach nothing, so the drop-in goes first.  off does not put it back: it moves the rule only.
+    if [[ $DRY -eq 1 || -x $SSH_FC ]]; then
+      step "$SSH_FC" --not-local-only || return 1
+    fi
     fw_add_allow 22/tcp || return 1
   else
     fw_delete_allow 22/tcp || return 1
