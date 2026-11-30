@@ -18,7 +18,7 @@
 #      "debian" and a machine with no os-release file are refused: exit 1, the message names Debian and Ubuntu and
 #      Fedora and says nothing has been changed, and sudo is never called.
 #   B  the CALL, by position in the installer: exactly one, after the "already installed" refusal, before the network
-#      check, the banner, the first question (Continue?), `sudo -v`, and every top-level line that runs sudo; and no
+#      check, the banner, the first question (the ssh menu since 30 Nov 26), `sudo -v`, and every top-level line that runs sudo; and no
 #      line of code is left that runs dnf or tests is_fedora (the package install is apt-get's alone).
 #
 # NOT MEASURED HERE, and said so: a real Fedora or Debian machine running the whole installer (that is the VM).
@@ -49,7 +49,7 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant refusal-returns       '/^detect_distro() {/,/^}/ s/^  exit 1$/  return 0/'
   mutant call-deleted          '/^detect_distro$/d'
   mutant call-after-sudo       '/^detect_distro$/d; s/^if ! sudo -v; then$/detect_distro\n&/'
-  mutant call-after-banner     '/^detect_distro$/d; s/^read -r -p "Continue? (y\/N) " yn$/detect_distro\n&/'
+  mutant call-after-banner     '/^detect_distro$/d; s/^# ACCESS-ASK-BEGIN$/&\ndetect_distro/'
   mutant dnf-back              's/^sudo apt-get -y --ignore-missing install libcrypt-dev || true$/&\nsudo dnf -y install git || true/'
   echo "selftest: $caught of $total mutants caught, $missed missed"
   [ "$caught" -eq "$total" ] && [ "$missed" -eq 0 ]
@@ -129,7 +129,7 @@ N_CALL=$(code | grep -c -E '^[0-9]+:[[:space:]]*detect_distro[[:space:]]*$')
 L_GATE=$(first '^[0-9]+:if \[ -f +"/usr/local/sdsys/bin/sd" \]')
 L_NET=$(first '^[0-9]+:(if .*; then +)?net_preflight +github\.com')   # a release package skips the check, so the call has an if in front of it
 L_BANNER=$(first '^[0-9]+:printf "%bSD installer')
-L_ASK=$(first '^[0-9]+:read -r -p "Continue\?')
+L_ASK=$(first '^[0-9]+:[[:space:]]*read -r -p ')     # 30 Nov 26 (S.316): the first question is the ssh menu; Continue? moved after the questions
 L_SUDOV=$(first '^[0-9]+:if ! sudo -v')
 # The first sudo the script RUNS: a line outside every function body (bodies run only when called), where sudo is
 # the command (at the start, after if / ! / && / || / ; / |), not a word in a message.
@@ -143,7 +143,7 @@ row "B1 exactly one call"                                  "$([ "$N_CALL" = 1 ] 
 row "B2 after the 'already installed' refusal"             "$(lt "$L_GATE" "$L_CALL")" "gate $L_GATE call $L_CALL"
 row "B3 before the network check"                          "$(lt "$L_CALL" "$L_NET")" "call $L_CALL net $L_NET"
 row "B4 before the banner"                                 "$(lt "$L_CALL" "$L_BANNER")" "call $L_CALL banner $L_BANNER"
-row "B5 before the first question (Continue?)"             "$(lt "$L_CALL" "$L_ASK")" "call $L_CALL ask $L_ASK"
+row "B5 before the first question"                         "$(lt "$L_CALL" "$L_ASK")" "call $L_CALL ask $L_ASK"
 row "B6 before sudo -v"                                    "$(lt "$L_CALL" "$L_SUDOV")" "call $L_CALL sudo -v $L_SUDOV"
 row "B7 before the first top-level line that runs sudo"    "$(lt "$L_CALL" "$L_SUDO1")" "call $L_CALL sudo $L_SUDO1"
 DNF=$(code | grep -E '(^|[^A-Za-z_-])(dnf|is_fedora)([^A-Za-z_-]|$)' | head -3)

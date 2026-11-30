@@ -23,9 +23,12 @@
 #      command that tries again
 #   C  nothing stops SD after the restart - no sd_install_stop, no "sd -stop", no "systemctl stop" later in
 #      the script - because a stop after it would put the bug back; and it comes before the closing banner
-#      and before the "Restart Computer?" question
+#      and before the closing sign-out notice (RESTART-NOTICE)
 #   D  there is exactly one restart in the script
-#   E  the closing text says "SD is running now." only behind the state the block sets
+#   E  the closing text says "SD is running now." only behind the state the block sets, before the notice
+#   F  (30 Nov 26, S.316, owner's word) THE INSTALLER NEVER OFFERS TO REBOOT: no "Restart Computer?" question and no
+#      reboot anywhere in its code; the RESTART-NOTICE block, run with a stubbed "id", says SIGN OUT AND BACK IN when
+#      this login lacks sdusers and only "enter 'sd'" when it has it
 #
 # NOT MEASURED HERE, and said so: that systemd really runs the unit's stop and start and leaves a daemon
 # (that is the install itself - the owner's own "systemctl restart sd.service" on 7 Oct 11:24:33 did, from
@@ -56,8 +59,10 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant stop-after-restart    's/^# display end of script message$/sd_install_stop/'
   mutant running-line-unguarded 's/^if \[ "\$sd_running_state" = running \]; then$/if true; then/'
   mutant retry-hint-removed    's/  SD did not start\.  Start it with:  sudo systemctl restart sd\.service/  SD did not start./'
-  echo "selftest: $caught of 6 mutants caught, $missed missed"
-  [ "$caught" -eq 6 ] && [ "$missed" -eq 0 ]
+  mutant reboot-question-back  's/^# RESTART-NOTICE-END$/read -r -p "Restart Computer? (y\/N) " yn; case $yn in [yY]) sudo reboot;; esac\n# RESTART-NOTICE-END/'
+  mutant notice-always-quiet   's/^if id -nG | tr . . .\\n. | grep -qx sdusers; then$/if true; then/'
+  echo "selftest: $caught of 8 mutants caught, $missed missed"
+  [ "$caught" -eq 8 ] && [ "$missed" -eq 0 ]
   exit $?
 fi
 
@@ -119,20 +124,35 @@ if [ -n "$L_RESTART" ]; then
   LATE=$(code | awk -F: -v r="$L_RESTART" '$1>r' | grep -E 'sd_install_stop|[^_]sd[^ ]* +-stop|systemctl +(stop|kill)|shutdown|poweroff|halt' | head -3)
   row "C1 nothing after the restart stops SD" "$([ -z "$LATE" ] && echo 0 || echo 1)" "a stop follows it: $LATE"
   L_BANNER=$(code | grep -E 'The SD server is installed' | head -1 | cut -d: -f1)
-  L_ASK=$(code | grep -E 'read -r -p "Restart Computer' | head -1 | cut -d: -f1)
+  L_ASK=$(grep -n -E '^# RESTART-NOTICE-BEGIN$' "$INST" | head -1 | cut -d: -f1)
   L_LASTPW=$(code | awk -F: -v r="$L_RESTART" '$1<r' | grep -E 'sd_install_stop' | tail -1 | cut -d: -f1)
-  echo "      the last password step's stop is at line ${L_LASTPW:-<none>}, the banner at ${L_BANNER:-<none>}, the reboot question at ${L_ASK:-<none>}"
+  echo "      the last password step's stop is at line ${L_LASTPW:-<none>}, the banner at ${L_BANNER:-<none>}, the sign-out notice at ${L_ASK:-<none>}"
   row "C2 it comes after the last password step's stop" "$([ -n "$L_LASTPW" ] && [ "$L_RESTART" -gt "$L_LASTPW" ] && echo 0 || echo 1)" "restart $L_RESTART, last stop ${L_LASTPW:-none}"
-  row "C3 and before the closing banner and the reboot question" \
+  row "C3 and before the closing banner and the sign-out notice" \
       "$([ -n "$L_BANNER" ] && [ -n "$L_ASK" ] && [ "$L_RESTART" -lt "$L_BANNER" ] && [ "$L_RESTART" -lt "$L_ASK" ] && echo 0 || echo 1)" "banner ${L_BANNER:-none}, question ${L_ASK:-none}"
   L_GUARD=$(code | grep -E 'if \[ "\$sd_running_state" = running \]; then' | head -1 | cut -d: -f1)
   L_SAYS=$(code | grep -E 'echo "SD is running now\."' | head -1 | cut -d: -f1)
-  L_REBOOT=$(code | grep -E 'echo "Reboot to assure that group memberships' | head -1 | cut -d: -f1)
-  row "E1 'SD is running now.' sits inside the guard on the block's state, before the reboot advice" \
+  L_REBOOT=$L_ASK
+  row "E1 'SD is running now.' sits inside the guard on the block's state, before the sign-out notice" \
       "$([ -n "$L_GUARD" ] && [ -n "$L_SAYS" ] && [ -n "$L_REBOOT" ] && [ "$L_GUARD" -lt "$L_SAYS" ] && [ "$L_SAYS" -lt "$L_REBOOT" ] && echo 0 || echo 1)" \
-      "guard ${L_GUARD:-none}, says ${L_SAYS:-none}, reboot advice ${L_REBOOT:-none}"
+      "guard ${L_GUARD:-none}, says ${L_SAYS:-none}, notice ${L_REBOOT:-none}"
 else
   row "C/E  the restart line was not found in the installer's code" 1 "no 'if sudo ... systemctl restart sd.service' line"
+fi
+
+echo "--- F: no reboot is offered; the sign-out notice is shown only when it is needed (S.316)"
+ASKS=$(code | grep -c -E 'read [^"]*"[^"]*(Restart|Reboot|reboot)|(^|[;&|[:space:]])(sudo +)?(reboot|shutdown +-r|systemctl +reboot)([[:space:]]|;|$)' || true)
+row "F1 no question about restarting and no reboot in the installer's code" "$([ "$ASKS" = 0 ] && echo 0 || echo 1)" "$ASKS line(s)"
+NB=$(awk '/^# RESTART-NOTICE-BEGIN$/{f=1;next} /^# RESTART-NOTICE-END$/{f=0} f' "$INST")
+if [ -z "$NB" ]; then
+  row "F2 the RESTART-NOTICE block is in the installer" 1 "no RESTART-NOTICE-BEGIN / END markers"
+else
+  notice() { GRP="$1" NB="$NB" OPTS="$OPTS" bash -c 'eval "$OPTS"; id() { echo "$GRP"; }; YELLOW=; NC=; tuser=don; eval "$NB"' 2>&1; }
+  o_new=$(notice "don adm sudo")
+  o_old=$(notice "don sudo sdusers sdaiusers")
+  row "F2 a login without sdusers is told to sign out and back in" "$(printf '%s' "$o_new" | grep -q 'SIGN OUT AND BACK IN' && echo 0 || echo 1)" "$o_new"
+  row "F3 a login that has sdusers is not, and is told to enter 'sd'" \
+      "$(! printf '%s' "$o_old" | grep -q 'SIGN OUT' && printf '%s' "$o_old" | grep -q "enter 'sd'" && echo 0 || echo 1)" "$o_old"
 fi
 echo "test-install-restart: $pass passed, $fail failed"
 [ "$((pass + fail))" -eq 0 ] && { echo "test-install-restart: NOTHING RAN"; exit 2; }

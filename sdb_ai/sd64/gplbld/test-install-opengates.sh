@@ -170,6 +170,12 @@ row "A3 it was asked: read ran once (the null case: a block that never asks pass
 row "A3b ...with the prompt naming the user and (y/N)" \
     "$(ok "$(grep -q -F "Don" "$T/read.log" && grep -q -F "(y/N)" "$T/read.log" && grep -q -- '-r' "$T/read.log" && echo yes)")" "read.log: $(cat "$T/read.log")"
 row "A3c ...after saying what the gates are and that they start closed" "$(ok "$(printf '%s' "$OUT" | grep -q -i 'closed' && echo yes)")" "$OUT"
+# 30 Nov 26 (owner, relayed by SD Core for Windows: "the installer menus should be checked for an invalid response to any of the install
+# questions and ask again on an invalid entry"): x is asked again and the y after it counts; maybe then Enter is no.
+OUT=$(run_ask $'x\ny'); nread=$(wc -l < "$T/read.log")
+OUT2=$(run_ask $'maybe\n')
+row "A5 an invalid answer is asked again: x then y opens (asked twice, 'Please answer y or n.'); maybe then Enter does not" \
+    "$(ok "$(printf '%s' "$OUT" | grep -q '^OPEN_GATES=y$' && [ "$nread" -eq 2 ] && printf '%s' "$OUT" | grep -q 'Please answer y or n\.' && printf '%s' "$OUT2" | grep -q '^OPEN_GATES=n$' && echo yes)")" "$OUT | reads $nread | $OUT2"
 OUT=$(run_ask y exists)
 nread=$(wc -l < "$T/read.log")
 row "A4 the account already exists (an upgrade): not asked, a typed y changes nothing" \

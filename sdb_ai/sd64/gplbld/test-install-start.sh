@@ -102,6 +102,10 @@ fresh; out=$(run "$ASK" "p")
 row "A2 fresh, p: the prompt" "$(ok "$(printf '%s' "$out" | grep -q 'CHOICE=terminal' && echo yes)")" "$out"
 fresh; out=$(run "$ASK" "prompt")
 row "A3 fresh, prompt: the prompt" "$(ok "$(printf '%s' "$out" | grep -q 'CHOICE=terminal' && echo yes)")" "$out"
+# 30 Nov 26 (owner, relayed by SD Core for Windows: "ask again on an invalid entry"): x is asked again, and the p after it counts
+fresh; out=$(run "$ASK" $'x\np')
+row "A8 fresh, an invalid answer is asked again: x then p is the prompt (asked twice, 'Please answer h or p.')" \
+    "$(ok "$(printf '%s' "$out" | grep -q 'CHOICE=terminal' && [ "$(printf '%s\n' "$out" | grep -c '^PROMPT: ')" = 2 ] && printf '%s' "$out" | grep -q 'Please answer h or p\.' && echo yes)")" "$out"
 # 14 Nov 26 (owner: "it is still asking the home screen or command prompt question, that should just take the existing situation")
 fresh; echo terminal > "$T/home/start.default.saved"; out=$(run "$ASK" "h")
 row "A4 upgrade that saved terminal: the prompt, not asked (a typed h changes nothing), and it says so" "$(ok "$(printf '%s' "$out" | grep -q 'CHOICE=terminal' && ! printf '%s' "$out" | grep -q '^PROMPT: ' && printf '%s' "$out" | grep -q 'where they did before: at the command prompt' && echo yes)")" "$out"

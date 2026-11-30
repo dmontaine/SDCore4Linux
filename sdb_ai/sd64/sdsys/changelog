@@ -1,6 +1,25 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  THE INSTALLER CONFIRMS YOUR ANSWERS AT THE END, AND NO LONGER OFFERS TO REBOOT.
+
+             What        - installsdcore.sh asked "Continue? (y/N)" before any question.  It now asks it after the
+                           last question, below a summary of your answers (ssh access, API access, your account's
+                           access gates, where sessions start).  Only y or yes installs; Enter ends the installer
+                           with "Not installed: nothing was changed."  The closing "Restart Computer? (y/N)" is
+                           gone: when the install has just added you to the sdusers group it says SIGN OUT AND
+                           BACK IN before you use SD; otherwise it tells you to open a terminal and enter sd.
+                           Every yes/no or h/p question (Continue?, opening your account's gates, where sessions
+                           start) now asks again on an answer it does not know, as the menus already did.
+             Why         - the owner (30 Nov 2026): "invalid entry check during the install should be true for both
+                           Solo and Core"; and, on the behaviour check's findings: confirm after a summary,
+                           default no, as SD Core Solo for Linux does and as SD Core for Windows' Ready page does;
+                           and "an installer shouldn't offer to reboot the machine" - a new group needs only a
+                           fresh login, and SD and its API are already running.  SD Core for Windows asks nothing
+                           at the end either and gives the same notice only when it is needed.
+             Does NOT    - Change what the questions are or what they do, or ask anything on an upgrade that it
+                           did not ask before.  Nothing is changed on the machine before you answer y.
+
 30 Nov 26  THE F1 HELP OF THREE ADMINISTRATOR PAGES NO LONGER SAYS YOU ARE ASKED TO TYPE A NAME.
 
              What        - The help (F1 or [?]) of the AI page's accounts box, the gates matrix and the menus page's

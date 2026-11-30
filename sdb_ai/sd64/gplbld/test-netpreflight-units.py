@@ -142,10 +142,10 @@ def checks(src):
     ck("the call names github.com and 443", bool(m) and (m.group(1), m.group(2)) == ("github.com", "443"),
        str(m.groups() if m else None))
     gate = code_line(src, r'^if \[ -f\s+"/usr/local/sdsys/bin/sd" \]')
-    ask = code_line(src, r'^read -r -p "Continue\?')
+    ask = code_line(src, r'^\s*read -r -p ')      # 30 Nov 26 (S.316): the first question is the ssh menu; Continue? moved after the questions
     sudo = code_line(src, r"^if ! sudo -v")
     ck("after the 'already installed' refusal", call and gate and gate < call, "gate %s call %s" % (gate, call))
-    ck("before the first question (Continue?)", call and ask and call < ask, "call %s ask %s" % (call, ask))
+    ck("before the first question", call and ask and call < ask, "call %s ask %s" % (call, ask))
     ck("before the first sudo", call and sudo and call < sudo, "call %s sudo %s" % (call, sudo))
     host = re.search(r'^REPO_URL="https://([^/"]+)', src, re.M)
     ck("the host it tests is the host the installer clones from",

@@ -22,6 +22,10 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   30 Nov 2026 dm - S.316 (owner's word): "Continue? (y/N)" is asked AFTER the questions, below a
+#   summary of the answers (default no, nothing changed yet); the closing "Restart Computer?" is gone,
+#   and a sign-out notice is printed only when the new sdusers membership is not active yet.
+#
 #   29 Nov 2026 dm - S.315: the two y/N remote-access questions are two menus with SD Core for
 #   Windows' six outcomes (ssh: no server / local only / local and remote; the API the same);
 #   openssh-server is installed only when asked for and never removed; Enter is the tightest.
@@ -859,19 +863,8 @@ else
     echo "The download is temporary and is removed when the install finishes."
 fi
 echo
-#
-printf "%b\n" "$YELLOW"
-# Modified by Composer AI - 2026/06/10.
-# read -p "Continue? (y/N) " yn
-read -r -p "Continue? (y/N) " yn
-# --------------------
-echo
-case $yn in
-    [yY] ) echo;;
-    [nN] ) exit 0;;
-    * ) exit 0 ;;
-esac
-#
+# 30 Nov 26 dm  S.316: THE "Continue?" THAT WAS HERE MOVED AFTER THE QUESTIONS (CONFIRM block, below START-ASK), so it confirms a summary
+#            of the answers, as SD Core Solo for Linux's does and as SD Core for Windows' Ready page does; still before anything is changed.
 # --------------------
 # Remote-access prompts (owner, 10 Sep 2026, approach B).  Asked up front so the
 # rest of the install runs unattended.  Since 29 Nov 26 (S.315, below) they are two menus of three:
@@ -972,8 +965,18 @@ if [ ! -d "/home/sd/user_accounts/${tuser_lc}" ]; then
     echo "login (with its write and admin rights), the AI, pins, and the sdsys user in the account's group."
     echo "On a machine you are testing on, you can open all of them for ${tuser}'s account now."
     echo "SDSYS can close any of them again later with modify.account."
-    read -r -p "Open every access gate for ${tuser}'s SD account? (y/N) " yn_gates
-    case $yn_gates in [yY]|[yY][eE][sS] ) open_gates=y;; esac
+    # 30 Nov 26 dm  AN INVALID ANSWER IS ASKED AGAIN (owner, 30 Nov 2026, relayed by SD Core for Windows, a parity decision for both ports:
+    #               "the installer menus should be checked for an invalid response to any of the install questions and ask again on an
+    #               invalid entry", "invalid entry check during the install should be true for both Solo and Core").  y/yes, n/no or Enter
+    #               (no) are taken; anything else is asked again; an input that ends is Enter.  test-install-opengates.sh.
+    while :; do
+        read -r -p "Open every access gate for ${tuser}'s SD account? (y/N) " yn_gates || { yn_gates=""; break; }
+        case $yn_gates in
+            [yY]|[yY][eE][sS] ) open_gates=y; break;;
+            ""|[nN]|[nN][oO] ) break;;
+            * ) echo "Please answer y or n.";;
+        esac
+    done
 fi
 # GATES-ASK-END
 # 02 Nov 26  S.106: the question about the authenticator code for SDSYS over ssh (S.95) is gone with the code (owner: password only for this release).  SDSYS over ssh stays
@@ -1005,10 +1008,60 @@ if [ -n "$start_saved" ] || [ -d /home/sd/user_accounts ]; then
         echo "New sessions start where they did before: at the home screen."
     fi
 else
-    read -r -p "Start new sessions at the home screen or at the command prompt? (H/p) " yn_start || yn_start=""
-    case $yn_start in [pP]|[pP][rR][oO][mM][pP][tT] ) start_choice=terminal;; esac
+    # 30 Nov 26 dm  an invalid answer is asked again (owner, 30 Nov 2026, as at GATES-ASK): h/home, p/prompt or Enter (home).
+    while :; do
+        read -r -p "Start new sessions at the home screen or at the command prompt? (H/p) " yn_start || { yn_start=""; break; }
+        case $yn_start in
+            [pP]|[pP][rR][oO][mM][pP][tT] ) start_choice=terminal; break;;
+            ""|[hH]|[hH][oO][mM][eE] ) break;;
+            * ) echo "Please answer h or p.";;
+        esac
+    done
 fi
 # START-ASK-END
+# 30 Nov 26 dm  S.316 - CONFIRM AFTER A SUMMARY, DEFAULT NO (owner, 30 Nov 2026, approving "have both Linux installers confirm after a summary of
+#            your answers, default no ... It also matches Windows, whose Ready page lists the choices before Install": "your recommendations are
+#            fine").  It was asked before the questions, so the answers were never shown back.  Enter, n, or anything but y / yes ends the install
+#            here, and nothing has been changed yet (sudo -v, below, is the first privileged step).  test-install-confirm.sh runs this block.
+# CONFIRM-BEGIN
+echo
+echo "Ready to install:"
+case "$ssh_choice" in
+    kept)   echo "  ssh access   : kept as it was (the configuration was saved)" ;;
+    none)   echo "  ssh access   : no ssh server" ;;
+    local)  echo "  ssh access   : local ssh access only" ;;
+    remote) echo "  ssh access   : local and remote ssh access" ;;
+esac
+if [ "$keep_access" = y ]; then
+    echo "  API access   : kept as it was (the configuration was saved)"
+else
+    case "$api_choice" in
+        none)   echo "  API access   : no API" ;;
+        local)  echo "  API access   : local API access only (port $sd_api_port)" ;;
+        remote) echo "  API access   : local and remote API access (port $sd_api_port)" ;;
+    esac
+fi
+if [ -d "/home/sd/user_accounts/${tuser_lc}" ]; then
+    echo "  access gates : ${tuser}'s account exists and keeps its own"
+elif [ "$open_gates" = y ]; then
+    echo "  access gates : every gate open for ${tuser}'s account"
+else
+    echo "  access gates : closed for ${tuser}'s account"
+fi
+if [ "$start_choice" = terminal ]; then echo "  sessions     : start at the command prompt"; else echo "  sessions     : start at the home screen"; fi
+# 30 Nov 26 dm  an invalid answer is asked again (owner, 30 Nov 2026, as at GATES-ASK): y/yes installs; n/no or Enter stops; an ended input stops.
+while :; do
+    read -r -p "Continue? (y/N) " yn || { yn=""; break; }
+    case $yn in
+        [yY]|[yY][eE][sS]|""|[nN]|[nN][oO] ) break ;;
+        * ) echo "Please answer y or n." ;;
+    esac
+done
+case $yn in
+    [yY]|[yY][eE][sS] ) echo ;;
+    * ) echo "Not installed: nothing was changed."; exit 0 ;;
+esac
+# CONFIRM-END
 # 1 Nov 26  S.103: the question that was here (whether to keep the sdsys user in the group of the accounts an earlier release had put it in; the F6 ruling of 26 Oct) is
 #            gone with the ruling: the sdsys user is in the group of every user account as delivered (sdsys_groups_default, below).
 printf "%b\n" "$NC"
@@ -3779,26 +3832,21 @@ if [ "$sd_running_state" = running ]; then
     echo "SD is running now."
     echo
 fi
-if [ "$api_choice" = none ]; then
-    echo "Reboot to assure that group memberships are updated."
+# 30 Nov 26 dm  S.316 - NO "Restart Computer?" QUESTION (owner, 30 Nov 2026, approving "drop Linux Core's Restart Computer? and do what Windows
+#            Core does: print sign out and back in only when the new group membership isn't active yet ... A new group needs only a fresh
+#            login, not a reboot, and an installer shouldn't offer to reboot the machine": "your recommendations are fine").  The API socket is
+#            started and enabled above (ENABLE-SERVICES), so nothing else waits for a reboot.  "id -nG" is the groups this login has NOW;
+#            sdusers missing from it means the installing user was just added and must sign in again.  test-install-restart.sh, rows F.
+# RESTART-NOTICE-BEGIN
+if id -nG | tr ' ' '\n' | grep -qx sdusers; then
+    echo "Open a terminal and enter 'sd' to connect to your SD home directory."
 else
-    echo "Reboot to assure that group memberships are updated"
-    echo "and the APIsrvr Service is enabled."
+    printf "%b" "$YELLOW"
+    echo "SIGN OUT AND BACK IN before you use SD: ${tuser}'s new membership of the sdusers group"
+    echo "takes effect at the next login.  Then open a terminal and enter 'sd'."
+    printf "%b" "$NC"
 fi
-#
+# RESTART-NOTICE-END
 echo
-echo "After rebooting, open a terminal and enter 'sd'"
-echo "to connect to your sd home directory."
-echo
-echo
-printf "%b----------------------------------------------------------------\n" "$NC" 
-printf "%b\n" "$YELLOW"
-# read -p "Restart Computer? (y/N) " yn
-read -r -p "Restart Computer? (y/N) " yn
-printf "%b\n" "$NC"
-case $yn in
-    [yY] ) sudo reboot;;
-    [nN] ) echo;;
-    * ) echo ;;
-esac
+printf "%b----------------------------------------------------------------%b\n" "$NC" "$NC"
 exit 0
