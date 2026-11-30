@@ -370,7 +370,7 @@ MUTANTS = [
     ("a failed suite does not make the run exit 1", 'if [ "$failed_suites" -gt 0 ] || [ "$free_failed" -gt 0 ]; then exit 1; fi', "if false; then exit 1; fi"),
     ("every worker is given keyset 0", "export SDBOX_KEYSET=$ks", "export SDBOX_KEYSET=0"),
     ("only the first pair of keys is checked", 'while [ $k -lt "$JOBS" ]; do\n    shm=', 'while [ $k -lt 1 ]; do\n    shm='),
-    ("a suite can be claimed twice", 'mkdir "$CLAIMS/$s" 2>/dev/null || continue', 'mkdir -p "$CLAIMS/$s" 2>/dev/null || continue'),
+    ("a suite can be claimed twice", '( set -C; : > "$CLAIMS/$s" ) 2>/dev/null || continue', '( : > "$CLAIMS/$s" ) 2>/dev/null || continue'),
     ("a worker that vanished counts as a pass", 'status="NOT RUN"; passed=0; secs=0; why="no verdict was written (the worker ended)"', 'status="PASS"; passed=1; secs=0; why=""'),
     ("--jobs is not checked", "  [1-8]) ;;\n", "  *) ;;\n"),
     ("a file git has not been told about is left out of the snapshot",

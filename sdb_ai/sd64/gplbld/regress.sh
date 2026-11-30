@@ -205,6 +205,9 @@
 # 15 Nov 26 dm  sftp added (S.242 stage 3: the file transfer server inside sd, driven by the real OpenSSH sftp client and a raw speaker of the
 #               protocol; sections gate in wall text limits out raw life timers, about two minutes; mutants on the sandbox's xfersrv).
 # 16 Nov 26 dm  addrmatch added (S.256: !addrmatch, the remote-API door's address and range rule, 36 cases held to Python's ipaddress).
+# 30 Nov 26 dm  S.317: a worker's claim is bash's own exclusive create (set -C, an O_EXCL open), no longer mkdir.  On Ubuntu 26.04 mkdir is uutils
+#               coreutils 0.10.0, and eight processes making one new directory at once gave more than one success in 16 of 300 trials (the kernel's
+#               mkdir through Python: 0 of 300), so two workers ran one suite and test-regress-units failed its "exactly once" and --jobs 5 rows.
 # END-HISTORY
 
 set -u
@@ -460,8 +463,9 @@ run_suite() {
   printf '%s\t%s\t%s\t%s\n' "$status" "$passed" "$secs" "$why" > "$LOGS/$s.verdict"
 }
 
-# A worker is a subshell with its own keyset: it takes the next suite nobody has claimed (mkdir is the claim, and is
-# atomic) and runs it, until none is left.
+# A worker is a subshell with its own keyset: it takes the next suite nobody has claimed and runs it, until none is left.
+# The claim is a file made with bash's noclobber (an O_EXCL open: exactly one worker can make it), not mkdir - see the
+# history line of 30 Nov 26: the uutils mkdir is not exclusive when processes race for one name.
 worker_abort() {
   [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null
   if [ -n "$W_DIR" ]; then
@@ -476,7 +480,7 @@ worker() {
   export SDBOX_KEYSET=$ks
   trap worker_abort TERM
   for s in $SUITES; do
-    mkdir "$CLAIMS/$s" 2>/dev/null || continue
+    ( set -C; : > "$CLAIMS/$s" ) 2>/dev/null || continue
     run_suite "$s" "$ks"
   done
   exit 0
