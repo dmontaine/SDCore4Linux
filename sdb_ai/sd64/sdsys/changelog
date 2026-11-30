@@ -1,6 +1,16 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  THE SDSYS-OVER-SSH GREETING NAMES THE COMPUTER IN WORDS, NOT AS AN ADDRESS LIKE ::1.
+
+             What        - When sdsys signs in over ssh, the greeting said "signed in over ssh from ::1" (or
+                           127.0.0.1, or the client's address).  It now says "from this computer" for a sign-in
+                           from the same machine, "from the computer at <address>" for another one, and "from an
+                           unknown computer" when ssh gave no address.
+             Why         - the owner (30 Nov 2026), of the same greeting on SD Core for Windows: "the ::1 verbiage
+                           is probably unknown to most folks".  Both products now say it the same way.
+             Does NOT    - Change the audit trail, which still records the address itself, or who may sign in.
+
 30 Nov 26  THE INSTALLER CONFIRMS YOUR ANSWERS AT THE END, AND NO LONGER OFFERS TO REBOOT.
 
              What        - installsdcore.sh asked "Continue? (y/N)" before any question.  It now asks it after the

@@ -103,8 +103,16 @@ def rows_for(path, bp_dir):
     row("the old refusal 10191 is used nowhere in CPROC any more", "10191" not in code, "")
     m11795 = os.path.join(os.path.dirname(bp_dir), "messages", "11795")
     txt = open(m11795, encoding="utf-8", errors="replace").read() if os.path.isfile(m11795) else ""
-    row("the ssh arm's notice is 11795 with the client address, never the local arm's 10916 (which says 'a local session'); 11795 says over ssh and keeps the words witnesses find (SD administration granted)",
-        "admin.notice<-1> = sysmsg(11795, from.addr)" in arm[:max(e + g, 0)] and "sysmsg(10916)" not in arm[:max(e + g, 0)] and txt.startswith("SD administration granted") and "over ssh" in txt and "%1" in txt, "")
+    row("the ssh arm's notice is 11795 with where the client is, in words, never the local arm's 10916 (which says 'a local session'); 11795 says over ssh and keeps the words witnesses find (SD administration granted)",
+        "admin.notice<-1> = sysmsg(11795, from.words)" in arm[:max(e + g, 0)] and "sysmsg(10916)" not in arm[:max(e + g, 0)] and txt.startswith("SD administration granted") and "over ssh" in txt and "%1" in txt, "")
+    # 30 Nov 26 (owner, of the same greeting on SD Core for Windows: "the ::1 verbiage is probably unknown to most folks"; WC 9ec2938f): the
+    # greeting names the computer in words; the audit line keeps the raw address (the row above the history: "... from=' : from.addr")
+    words = arm[arm.find("begin case"):arm.find("end case")] if "begin case" in arm else ""
+    row("the greeting puts the address in words: 'this computer' for ::1, 127.x and ::ffff:127.x; 'an unknown computer' with no SSH_CONNECTION; 'the computer at <address>' otherwise",
+        "case from.addr = 'unknown'\n                     from.words = 'an unknown computer'" in words
+        and "case from.addr = '::1' or from.addr[1,4] = '127.' or downcase(from.addr[1,11]) = '::ffff:127.'\n                     from.words = 'this computer'" in words
+        and "case 1\n                     from.words = 'the computer at ' : from.addr" in words
+        and arm.find("end case") < arm.find("admin.notice<-1> = sysmsg(11795, from.words)"), "")
     return rows
 
 
@@ -116,8 +124,10 @@ MUTANTS = [
     ("the grant is not said to be over ssh", "'elevation granted reason=sdsys login over ssh from=' : from.addr", "'elevation granted reason=sdsys login from=' : from.addr"),
     ("no address when there is none", "               if from.addr = '' then from.addr = 'unknown'\n", ""),
     ("the address is the second field", "field(env('SSH_CONNECTION'), ' ', 1)", "field(env('SSH_CONNECTION'), ' ', 2)"),
-    ("a second grant is added", "               admin.notice<-1> = sysmsg(11795, from.addr)\n            end else\n", "               admin.notice<-1> = sysmsg(11795, from.addr)\n               void kernel(K$ADMINISTRATOR, 1)\n            end else\n"),
-    ("the ssh arm says 'a local session' again", "               admin.notice<-1> = sysmsg(11795, from.addr)\n", "               admin.notice<-1> = sysmsg(10916)\n"),
+    ("a second grant is added", "               admin.notice<-1> = sysmsg(11795, from.words)\n            end else\n", "               admin.notice<-1> = sysmsg(11795, from.words)\n               void kernel(K$ADMINISTRATOR, 1)\n            end else\n"),
+    ("the ssh arm says 'a local session' again", "               admin.notice<-1> = sysmsg(11795, from.words)\n", "               admin.notice<-1> = sysmsg(10916)\n"),
+    ("the greeting shows the raw address again", "               admin.notice<-1> = sysmsg(11795, from.words)\n", "               admin.notice<-1> = sysmsg(11795, from.addr)\n"),
+    ("loopback ::1 is not this computer", "case from.addr = '::1' or from.addr[1,4] = '127.'", "case from.addr[1,4] = '127.'"),
     ("the local arm's line changes", LOCAL_LINE, LOCAL_LINE.replace("env('SSH_TTY') = ''", "env('SSH_TTY') = \"\"")),
     # S.106 (2 Nov 26): a marker asked again would be caught
     ("the local arm asks the retired marker again", "         if kernel(K$LOGIN.UID, 'sdsys') = 1 then\n            void kernel(K$ADMINISTRATOR, 1)\n",
