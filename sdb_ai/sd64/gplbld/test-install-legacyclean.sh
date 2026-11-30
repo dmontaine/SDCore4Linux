@@ -52,7 +52,7 @@ if sudo /usr/local/sbin/ssh-forcecommand --clean-legacy; then'
   mutant "the directories go with what is in them" 'sudo rmdir /usr/local/lib/sd /run/sdcore 2>/dev/null || true' 'sudo rm -rf /usr/local/lib/sd /run/sdcore'
   mutant "the PAM module is built again" '# LEGACY-CLEAN-END' '# LEGACY-CLEAN-END
 make pam_sdtotp.so'
-  mutant "the PAM development package is back" 'libssl-dev openssl openssh-server python3-dev; then' 'libssl-dev libpam0g-dev openssl openssh-server python3-dev; then'
+  mutant "the PAM development package is back" 'libssl-dev openssl python3-dev; then' 'libssl-dev libpam0g-dev openssl python3-dev; then'   # S.315: openssh-server is off this line
   echo "test-install-legacyclean --selftest: $total mutant(s), $missed not caught"
   [ "$missed" -eq 0 ] && [ "$total" -ge 13 ] && exit 0 || exit 1
 fi
@@ -148,7 +148,7 @@ row C5 "the leftovers alone in their directories: /usr/local/lib/sd and /run/sdc
   $( [ ! -e "$r/usr/local/lib/sd" ] && [ ! -e "$r/run/sdcore" ] && [ -d "$r/etc/sdcore" ]; echo $?)
 
 # T1
-n_inst=$(grep -n '^if sudo /usr/local/sbin/ssh-forcecommand --install; then$' "$INST" | head -1 | cut -d: -f1)
+n_inst=$(grep -n -E '^(el)?if sudo /usr/local/sbin/ssh-forcecommand --install; then$' "$INST" | head -1 | cut -d: -f1)   # S.315: an elif after the no-ssh-server arm
 n_b=$(grep -n '^# LEGACY-CLEAN-BEGIN$' "$INST" | cut -d: -f1)
 n_next=$(grep -n '^# Remote-access prompts (owner, 10 Sep 2026, approach B) - enable ssh if asked' "$INST" | head -1 | cut -d: -f1)
 echo "T1 lines: boundary install $n_inst, block $n_b, remote-access prompts $n_next"

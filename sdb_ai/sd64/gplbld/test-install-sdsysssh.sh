@@ -25,6 +25,7 @@
 #   S1  sdsys-arm=open -> "SDSYS over ssh: open." and the off command; S2 closed -> "shut." and the sudo ... sdsys-ssh on command; S3 anything else -> "not known" and
 #       the status command; none of them claims a state it was not given
 #   S4  open with no sdsys Linux password (skipped, or no terminal) adds that ssh cannot let sdsys in until sudo passwd sdsys; with one set or kept it does not
+#   S5  (S.315, 29 Nov 26) no ssh server (sshd_present=n): "there is no ssh server", with no command for a door that is not there
 #   W2  order: the ssh boundary (--install), then the sdsys password, then SDSYS-SSH-STATE, then SDSYS-SSH-SUMMARY
 #   W3  the old summary line ("open it with  remote.sdsys on  at the SD prompt", which a server with no screen cannot use) is gone
 # ANCHORED ON THE ARGUMENTS the stubbed helper was given, the variable the block set, and the block's exit status; the printed words are checked only for the
@@ -72,6 +73,7 @@ if [ "${1:-}" = "--selftest" ]; then
   inst_mutant summary-no-sudo    "$S s|To open it from any login with sudo:  sudo /usr/local/sbin/sd-elevate sdsys-ssh on|To open it:  remote.sdsys on|"
   inst_mutant no-password-silent "$S{/sdsys has no Linux password yet/d}"
   inst_mutant summary-guesses    "$S s/SDSYS over ssh: not known\./SDSYS over ssh: shut./"
+  inst_mutant no-server-unknown  "$S s/^if \[ \"\${sshd_present:-y}\" != y \]; then sdsys_ssh_state=no-server; fi/true/"   # S.315
   inst_mutant state-moved-up     "/^# SDSYS-SSH-STATE-BEGIN/,/^# SDSYS-SSH-STATE-END/d;/^# GATES-ASK-END/r $T/stateblock"
   inst_mutant old-line-back      "/^# SDSYS-SSH-SUMMARY-END/a echo \"SDSYS over ssh: shut (open it with  remote.sdsys on  at the SD prompt).\""
   inst_mutant state-marker-gone  "s/^# SDSYS-SSH-STATE-BEGIN/# sdsys-ssh-state-begin/"
@@ -105,7 +107,7 @@ runblock() {   # block-text log state helper-rc
       eval "$OPTS"; eval "$IFSL"
       RED=""; NC=""; YELLOW=""
       restore_warn() { echo "RESTORE-WARN: $1 | $2"; }   # S.292: what the block collects for the closing red block
-      sdsys_ssh_state=$STATE; sdsys_pw_state=${PWS:-set}; ssh_boundary_ok=$BOK
+      sdsys_ssh_state=$STATE; sdsys_pw_state=${PWS:-set}; ssh_boundary_ok=$BOK; sshd_present=${SSHDP:-y}   # S.315: SSHDP=n is a machine with no ssh server
       fc() {
         { printf "fc"; printf " %s" "$@"; echo; } >> "$LOG"
         case "$1" in
@@ -195,10 +197,13 @@ for pw in "not set" "not set - there was no terminal to ask at"; do
   out=$(PWS="$pw" runblock "$SUMM" /dev/null "sdsys-arm=open"); [[ "$out" == *"sdsys has no Linux password yet"* && "$out" == *"sudo passwd sdsys"* ]] || pbad="$pbad '$pw'->silent"
 done
 row "S4 open with no sdsys Linux password says ssh cannot let it in until sudo passwd sdsys; with one set or kept it says nothing" "$([ -z "$pbad" ] && echo 0 || echo 1)" "$pbad"
+out=$(SSHDP=n runblock "$SUMM" /dev/null "sdsys-arm=absent")
+row "S5 (S.315) no ssh server -> 'SDSYS over ssh: there is no ssh server.' and no command to open a door that is not there" \
+    "$([[ "$out" == *"SDSYS over ssh: there is no ssh server."* && "$out" != *"not known"* && "$out" != *"sdsys-ssh on"* ]] && echo 0 || echo 1)" "$out"
 
 # W2-W3: the installer as text
 ln() { grep -n -m1 -E "$1" "$INST" | cut -d: -f1; }
-lb=$(ln '^if sudo /usr/local/sbin/ssh-forcecommand --install; then')
+lb=$(ln '^(el)?if sudo /usr/local/sbin/ssh-forcecommand --install; then')   # S.315: an elif after the no-ssh-server arm
 lp=$(ln 'echo "2 of 3: Password for the LINUX sdsys account"'); lr=$(ln '^# SDSYS-SSH-STATE-BEGIN'); ls=$(ln '^# SDSYS-SSH-SUMMARY-BEGIN')
 echo "  W2 lines: boundary=$lb password=$lp state=$lr summary=$ls"
 row "W2 order: ssh boundary, sdsys password, state read back, summary" \

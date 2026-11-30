@@ -8,6 +8,9 @@
 #   rev 2.0  Mar 15 2026 mab - echo -e to printf
 #   - prior history suppressed
 #
+#   29 Nov 2026 dm - S.315: with the configuration kept, an API that is off (the socket neither
+#   running nor enabled) is noted as off in /home/sd/api-access.saved, so the next install keeps it off.
+#
 #   18 Nov 2026 dm - S.267: /usr/local/bin/sd-sdsys is removed with sd-elevate; the two
 #   local.sdsys lists (/etc/sdcore/sdsys-local-ssh and -api) go with the configuration.
 #
@@ -290,6 +293,15 @@ if [ "$conf_deleted" = no ]; then
                 echo "WARNING: could not note that API access is open; after the next install open it with:  remote.api on"
             fi ;;
     esac
+    # 29 Nov 26  S.315: an API that is OFF (the socket neither running nor enabled: remote.api off, or an install that chose "no API") is noted as off,
+    #            so the next install keeps it off rather than bringing it back local.  A failure to note it is said; the install then makes it local.
+    if [ -z "$api_listen" ] && [ "$(systemctl is-enabled sdclient.socket 2>/dev/null || true)" = disabled ]; then
+        if echo off | sudo tee "$acct_path/api-access.saved" > /dev/null && sudo chmod 600 "$acct_path/api-access.saved"; then
+            echo "Saved: the API is off, and the next install keeps it off."
+        else
+            echo "WARNING: could not note that the API is off; after the next install turn it off with:  remote.api off"
+        fi
+    fi
 fi
 if sudo test -e /etc/systemd/system/sdclient.socket.d/sd-remote-api.conf || sudo test -L /etc/systemd/system/sdclient.socket.d/sd-remote-api.conf; then
     sudo rm -f /etc/systemd/system/sdclient.socket.d/sd-remote-api.conf

@@ -11,8 +11,8 @@
 # FREE CHECK: no install, no sudo (a function here), no apt-get (a stub that logs its arguments; it fails the required call when RC_REQ is not 0 and
 # the gpm call when RC_GPM is not 0).  Exit 0 every row passed, 1 a row failed, 2 it could not run.
 #
-#   P1  the required call is ONE "apt-get -y install" of git build-essential micro lynx libsodium-dev libssl-dev openssl openssh-server python3-dev,
-#       and gpm is NOT in it
+#   P1  the required call is ONE "apt-get -y install" of git build-essential micro lynx libsodium-dev libssl-dev openssl python3-dev, and neither gpm
+#       nor openssh-server is in it (S.315, 29 Nov 26: openssh-server only when the ssh menu asks for it; test-install-sshchoice.sh holds that)
 #   P1b gpm is installed by a second call, "apt-get -y install gpm" alone, after the required one; nothing is removed when it succeeds
 #   P2  a failing required call stops the installer with exit 1 and the same words as before ("Package installation using apt-get failed.  Exiting
 #       script."), and gpm is never asked for
@@ -29,7 +29,7 @@ THIS="$HERE/$(basename "$0")"
 TREE="$(cd "$HERE/../../.." && pwd)"
 INST="${INSTALLER:-$TREE/installsdcore.sh}"
 DEL="$TREE/deletesdcore.sh"
-WANT="git build-essential micro lynx libsodium-dev libssl-dev openssl openssh-server python3-dev"
+WANT="git build-essential micro lynx libsodium-dev libssl-dev openssl python3-dev"
 
 if [ "${1:-}" = "--selftest" ]; then
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -60,6 +60,7 @@ if [ "${1:-}" = "--selftest" ]; then
   inst_mutant gpm-no-warning        "$B s/WARNING: gpm could not be installed/gpm skipped/"
   inst_mutant gpm-first             "$B s/apt-get -y install git build-essential/apt-get -y install gpm git build-essential/"
   inst_mutant lynx-gone             "$B s/ micro lynx / micro /"
+  inst_mutant openssh-back          "$B s/ openssl python3-dev; then/ openssl openssh-server python3-dev; then/"   # S.315
   inst_mutant no-exit               "$B{/    exit 1/d}"
   inst_mutant exit-0                "$B s/    exit 1/    exit 0/"
   inst_mutant wording               "$B s/Package installation using apt-get failed/Package installation failed/"
@@ -126,8 +127,8 @@ missing=""
 for p in $(echo "$WANT" | tr ' ' '\n'); do
   case " $args " in *" $p "*) ;; *) missing="$missing $p" ;; esac
 done
-row "P1 the required call is one apt-get -y install of the required packages, gpm not among them" \
-    "$([[ "$args" == "apt-get -y install "* ]] && [ -z "$missing" ] && [[ " $args " != *" gpm "* ]] && echo 0 || echo 1)" "args='$args' missing:$missing"
+row "P1 the required call is one apt-get -y install of the required packages, gpm and openssh-server not among them" \
+    "$([[ "$args" == "apt-get -y install "* ]] && [ -z "$missing" ] && [[ " $args " != *" gpm "* && " $args " != *" openssh-server "* ]] && echo 0 || echo 1)" "args='$args' missing:$missing"
 row "P1b gpm by a second call of its own after the required one, and nothing removed" \
     "$([ "$n" = 2 ] && [ "$second" = "apt-get -y install gpm" ] && echo 0 || echo 1)" "calls=$n second='$second'"
 row "P5 the block reaches its end under the installer's own set options and IFS" "$([ "$rc" = 0 ] && [[ "$out" == *REACHED-END* ]] && echo 0 || echo 1)" "rc=$rc out: $out"

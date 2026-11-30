@@ -22,6 +22,10 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   29 Nov 2026 dm - S.315: the two y/N remote-access questions are two menus with SD Core for
+#   Windows' six outcomes (ssh: no server / local only / local and remote; the API the same);
+#   openssh-server is installed only when asked for and never removed; Enter is the tightest.
+#
 #   18 Nov 2026 dm - S.267: /usr/local/bin/sd-sdsys is installed (root, 0755) and the sudoers
 #   drop-in names sd-elevate sdsys-session for %sdusers; no local.sdsys list is made.
 #
@@ -870,31 +874,88 @@ esac
 #
 # --------------------
 # Remote-access prompts (owner, 10 Sep 2026, approach B).  Asked up front so the
-# rest of the install runs unattended.  Both default to NO: without them, sshd
-# stays as the box has it and the API listens on 127.0.0.1:$sd_api_port (local only).
-# "Allow ssh access"  y -> enable sshd at boot + ufw allow 22/tcp.
-# "Allow API access"  y -> rebind the API listener to 0.0.0.0:$sd_api_port + ufw allow $sd_api_port/tcp.
+# rest of the install runs unattended.  Since 29 Nov 26 (S.315, below) they are two menus of three:
+# ssh  none   -> openssh-server is not installed; every sshd step below skips.
+#      local  -> openssh-server installed if absent (its package starts it and enables it at boot); no firewall rule for 22.
+#      remote -> as local, and sshd enabled at boot + an allow rule for 22/tcp.
+# API  none   -> sdclient.socket neither started nor enabled (as remote.api off leaves it).
+#      local  -> the API listens on 127.0.0.1:$sd_api_port only.
+#      remote -> the listener rebound to 0.0.0.0:$sd_api_port + an allow rule for $sd_api_port/tcp.
 # 14 Nov 26  NOT ASKED ON AN UPGRADE (owner, 14 Nov 2026: "those questions should not be asked during an upgrade if the config file has been saved.  If
 #            closed they stay closed, if open they stay open").  deletesdcore.sh moved the saved configuration to /home/sd/sd.conf; when it is there the
 #            two questions are skipped (keep_access=y).  ssh is then left exactly as the machine has it (allow_ssh=n changes nothing, and the uninstaller
 #            does not touch sshd or port 22).  The API is put back as it was in the API-KEEP block below, from the note the uninstaller left.
 #            test-install-keepaccess.sh runs this block.
+# 29 Nov 26  S.315: SIX OUTCOMES, ASKED AS TWO MENUS - SD Core for Windows' (owner, 29 Nov 2026: "Linux should never have deviated from that.  If the ssh
+#            server is already installed it is not removed and the question to ask about installing the ssh server is not asked", then "You have three
+#            options for ssh: 1. no ssh server 2. local ssh access only 3. local and remote ssh access - and then the same type of question for API - of
+#            course if the ssh server is already installed there would be only two ssh options").  ssh_choice and api_choice are none, local or remote
+#            (ssh_choice is kept on an upgrade, and API-KEEP turns api_choice back into what the API was); allow_ssh / allow_api stay y for remote only.
+#            Enter is the tightest choice offered: no ssh server (local only when one is installed), and no API.  Anything else is asked again.
+#            openssh-server is installed only for local or remote (SSH-PACKAGE, below), never removed; sshd_installed is asked before the packages go in.
+sshd_installed() { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }
 # ACCESS-ASK-BEGIN
 allow_ssh=n
 allow_api=n
 keep_access=n
+ssh_choice=none
+api_choice=none
+sshd_had=n
+if sshd_installed; then sshd_had=y; fi
 printf "%b\n" "$YELLOW"
 # 22 Nov 26  S.282: an install over an installed SD keeps access as an upgrade does.  The keep-configuration uninstall that saves the API's note runs only
 #            later (UPGRADE-OVER, after the source is fetched), so /home/sd/sd.conf is not there yet; without the upgrade_over test the first VM run of
 #            the install-over asked both questions and the answer replaced what the administrator had.
 if [ -f /home/sd/sd.conf ] || [ "${upgrade_over:-0}" -eq 1 ]; then   # ${...:-0}: test-install-keepaccess.sh runs this block alone
     keep_access=y
+    ssh_choice=kept
+    api_choice=local
     echo "Access from other computers (ssh and the API) is kept as it was: the configuration was saved."
 else
-    read -r -p "Allow ssh access from other computers? enables sshd at boot, opens port 22 (y/N) " yn_ssh || yn_ssh=""
-    case $yn_ssh in [yY]|[yY][eE][sS] ) allow_ssh=y;; esac
-    read -r -p "Allow API access from other computers? opens TCP port $sd_api_port (y/N) " yn_api || yn_api=""
-    case $yn_api in [yY]|[yY][eE][sS] ) allow_api=y;; esac
+    if [ "$sshd_had" = y ]; then
+        echo "The ssh server is already installed; it is kept."
+        echo "ssh access to this computer:"
+        echo "  1) local ssh access only"
+        echo "  2) local and remote ssh access"
+        while :; do
+            read -r -p "Choose 1 or 2 (Enter for 1): " ans_ssh || ans_ssh=""
+            case $ans_ssh in
+                ""|1 ) ssh_choice=local; break;;
+                2 ) ssh_choice=remote; break;;
+                * ) echo "Please answer 1 or 2.";;
+            esac
+        done
+    else
+        echo "ssh access to this computer:"
+        echo "  1) no ssh server"
+        echo "  2) local ssh access only"
+        echo "  3) local and remote ssh access"
+        while :; do
+            read -r -p "Choose 1, 2 or 3 (Enter for 1): " ans_ssh || ans_ssh=""
+            case $ans_ssh in
+                ""|1 ) ssh_choice=none; break;;
+                2 ) ssh_choice=local; break;;
+                3 ) ssh_choice=remote; break;;
+                * ) echo "Please answer 1, 2 or 3.";;
+            esac
+        done
+    fi
+    echo
+    echo "SD API access (TCP port $sd_api_port):"
+    echo "  1) no API"
+    echo "  2) local API access only"
+    echo "  3) local and remote API access"
+    while :; do
+        read -r -p "Choose 1, 2 or 3 (Enter for 1): " ans_api || ans_api=""
+        case $ans_api in
+            ""|1 ) api_choice=none; break;;
+            2 ) api_choice=local; break;;
+            3 ) api_choice=remote; break;;
+            * ) echo "Please answer 1, 2 or 3.";;
+        esac
+    done
+    if [ "$ssh_choice" = remote ]; then allow_ssh=y; fi
+    if [ "$api_choice" = remote ]; then allow_api=y; fi
 fi
 # ACCESS-ASK-END
 # 1 Nov 26   THE QUESTION ABOUT THE INSTALLING USER'S ACCESS GATES, BACK (owner, 1 Nov 2026: "we need to add that back", then "Every gate", confirmed after the
@@ -1049,7 +1110,7 @@ echo "Detected a Debian or Ubuntu based distribution from /etc/os-release."
 #   doesn't kill the install").  SD runs without gpm: there is simply no mouse on a bare console.  A failed install is removed
 #   again (best effort), so that a package dpkg left half-configured does not make every later apt-get on the machine fail.
 # PACKAGES-BEGIN
-if ! sudo apt-get -y install git build-essential micro lynx libsodium-dev libssl-dev openssl openssh-server python3-dev; then
+if ! sudo apt-get -y install git build-essential micro lynx libsodium-dev libssl-dev openssl python3-dev; then
     printf "%b\n" "$RED"
     echo "Package installation using apt-get failed.  Exiting script."
     echo "Verify your internet connection and then try again."
@@ -1074,6 +1135,26 @@ elif ! sudo apt-get -y install gpm; then
     printf "%b\n" "$NC"
 fi
 # PACKAGES-END
+# 29 Nov 26 - S.315: openssh-server is OFF the required list (owner, 29 Nov 2026: "If the ssh server is already installed it is not removed and the question
+#   to ask about installing the ssh server is not asked").  It is installed here only for "local ssh access only" or "local and remote ssh access", and
+#   only when no server is there; its failure stops the install as the required call's does.  sshd_present is measured AFTER, and every sshd step below
+#   (the ssh boundary, enabling sshd, port 22, the summary) goes by it, so "no ssh server" - or an upgrade of a machine that has none - writes nothing for
+#   sshd.  test-install-sshchoice.sh runs this block.
+# SSH-PACKAGE-BEGIN
+if [ "$ssh_choice" = local ] || [ "$ssh_choice" = remote ]; then
+    if [ "$sshd_had" = y ]; then
+        echo "The ssh server is already installed; it is kept."
+    elif ! sudo apt-get -y install openssh-server; then
+        printf "%b\n" "$RED"
+        echo "Package installation using apt-get failed (openssh-server).  Exiting script."
+        echo "Verify your internet connection and then try again."
+        printf "%b\n" "$NC"
+        exit 1
+    fi
+fi
+sshd_present=n
+if sshd_installed; then sshd_present=y; fi
+# SSH-PACKAGE-END
 # run this along as only required on Ubuntu 26.04 and
 # don't want to abort if not found on earlier distributions
 sudo apt-get -y --ignore-missing install libcrypt-dev || true
@@ -1107,6 +1188,9 @@ elif command -v firewall-cmd >/dev/null 2>&1 && fwd_up; then fw_tool=firewalld
 elif have_ufw; then fw_tool=ufw
 elif command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1; then fw_tool=firewalld
 fi
+# 29 Nov 26 - S.315: whether that firewall is ON, for the closing summary of "local ssh access only": port 22 is kept from other computers only by an active one.
+fw_active=n
+if { [ "$fw_tool" = ufw ] && sudo ufw status 2>/dev/null | grep -q '^Status: active'; } || { [ "$fw_tool" = firewalld ] && fwd_up; }; then fw_active=y; fi
 fw_allow() {   # fw_allow PORT/PROTO - an allow rule in whichever firewall fw_tool names
     case "$fw_tool" in
         ufw) sudo ufw allow "$1" ;;
@@ -1942,12 +2026,21 @@ fi
 # 14 Nov 26  AN UPGRADE KEEPS THE API AS IT WAS (see ACCESS-ASK): deletesdcore.sh, keeping the configuration, left /home/sd/api-access.saved saying open when
 #            the API listened for other computers.  A root-owned plain file saying open turns allow_api on, which re-opens the listener and the firewall rule
 #            the uninstaller took out; anything else leaves it local.  The note is removed whatever it said.  test-install-keepaccess.sh runs this block.
+# 29 Nov 26  S.315: the note may also say off (deletesdcore.sh writes it when the API socket was neither running nor enabled - remote.api off, or an
+#            install that chose "no API"), and the API is then kept off.  No note at all is the API local only, as before.
 # API-KEEP-BEGIN
+api_note=""
 if [ "$keep_access" = y ] && sudo test -f /home/sd/api-access.saved && ! sudo test -L /home/sd/api-access.saved \
-   && [ "$(sudo stat -c %u /home/sd/api-access.saved 2>/dev/null || true)" = 0 ] \
-   && [ "$(sudo head -1 /home/sd/api-access.saved 2>/dev/null | tr -d '[:space:]' || true)" = open ]; then
+   && [ "$(sudo stat -c %u /home/sd/api-access.saved 2>/dev/null || true)" = 0 ]; then
+    api_note=$(sudo head -1 /home/sd/api-access.saved 2>/dev/null | tr -d '[:space:]' || true)
+fi
+if [ "$api_note" = open ]; then
     allow_api=y
+    api_choice=remote
     echo "API access from other computers was open before the upgrade, and is kept open."
+elif [ "$api_note" = off ]; then
+    api_choice=none
+    echo "The API was off before the upgrade, and is kept off."
 elif sudo test -e /home/sd/api-access.saved || sudo test -L /home/sd/api-access.saved; then
     # 22 Nov 26  S.292: a note the install does not trust (not a plain file, not root's, not saying open) used to be dropped without a word.
     restore_warn "THE API IS LOCAL ONLY." "remote.api on"
@@ -2011,6 +2104,9 @@ if [ -f "$SYSTEMDPATH/sdclient.socket" ]; then
         else
             api_fw_failed=y   # S.299: said in red under the box, in SD Core for Windows' words (remote.api on adds the rule, as root, through the helper)
         fi
+    elif [ "$api_choice" = none ]; then
+        # 29 Nov 26  S.315: "no API" - the unit stays local as shipped; ENABLE-SERVICES below leaves it stopped and disabled, as remote.api off does.
+        echo "No API: the API listener is not started and not enabled."
     else
         echo "API access is local-only (listener bound to 127.0.0.1:$sd_api_port)."
     fi
@@ -2922,10 +3018,18 @@ sleep 1
 #
 echo
 echo Enabling services
+# 29 Nov 26  S.315: "no API" leaves sdclient.socket as remote.api off (sd-elevate remote-api off) leaves it: stopped and disabled.  A firewall rule for the
+#            API port is never added on that path, and an earlier one went with the uninstall.  test-install-sshchoice.sh runs this block.
+# ENABLE-SERVICES-BEGIN
 sudo systemctl start sd.service
-sudo systemctl start sdclient.socket
 sudo systemctl enable sd.service
-sudo systemctl enable sdclient.socket
+if [ "$api_choice" = none ]; then
+    sudo systemctl disable --now sdclient.socket 2>/dev/null || true
+else
+    sudo systemctl start sdclient.socket
+    sudo systemctl enable sdclient.socket
+fi
+# ENABLE-SERVICES-END
 # 23 Oct 26 dm - S.69 step 2: the AI helper's socket.  A listening socket costs nothing (a process is started only for a connection, and only sdusers can connect), and the
 #   administrator's settings page needs it; restart, not start, so that an upgrade's changed unit is the one that listens.
 if [ -f /usr/lib/systemd/system/sd-ai.socket ]; then
@@ -3069,9 +3173,16 @@ cd "$cwd"
 #            applied by hand, which the message says how to do.  The absolute
 #            installed path is used so this does not depend on the clone, which
 #            was just deleted.
+#
+# 29 Nov 26  S.315: WITH NO SSH SERVER THERE IS NO sshd_config, and --install refuses ("install and start it first"), which read as the warning below.
+#            Nothing is written for sshd then; the closing summary says how to add a server and the boundary later.  test-install-sshchoice.sh.
 echo
-echo "Applying the ssh boundary (PRE_RELEASE 13)."
-if sudo /usr/local/sbin/ssh-forcecommand --install; then
+# SSH-BOUNDARY-BEGIN
+if [ "$sshd_present" = y ]; then echo "Applying the ssh boundary (PRE_RELEASE 13)."; fi
+if [ "$sshd_present" != y ]; then
+    ssh_boundary_ok=0
+    echo "No ssh server is installed, so there is no ssh boundary to apply."
+elif sudo /usr/local/sbin/ssh-forcecommand --install; then
     ssh_boundary_ok=1
 else
     ssh_boundary_ok=0
@@ -3084,6 +3195,9 @@ else
     echo "      sudo /usr/local/sbin/ssh-forcecommand --install"
     printf "%b\n" "$NC"
 fi
+# SSH-BOUNDARY-END
+# 29 Nov 26  S.315: with no ssh server the block below still runs and is harmless: --clean-legacy finds no sshd_config (the sdsys arm reads "absent", never
+#            "legacy") and no /etc/pam.d/sshd, and takes out only fences an older install left in the console services' PAM files, which exist either way.
 # 02 Nov 26  S.106: WHAT AN OLDER DEV INSTALL LEFT OF THE AUTHENTICATOR CODE (S.95, S.101) goes.  The helper takes the PAM lines out of sshd's file and the console services'
 #            files first (it refuses while sshd's sdsys arm is still the code's: --install above has written it closed unless it failed), and only when the lines are known to be
 #            out are the module, the secret and recovery codes, the public status file and the login markers removed: a PAM line naming a missing module would fail a login.
@@ -3105,7 +3219,12 @@ fi
 # Remote-access prompts (owner, 10 Sep 2026, approach B) - enable ssh if asked.
 # The SD boundary above is applied to sshd_config regardless; this only turns
 # the ssh SERVICE on (at boot) and opens port 22, when the operator asked for it.
-if [ "$allow_ssh" = "y" ]; then
+# 29 Nov 26  S.315: by the menu's three answers.  "local ssh access only" is today's "no" on a machine with a server: sshd as its package or the box left
+#            it (a server this install added is started and enabled at boot by its own package), no rule for 22.  "no ssh server" touches nothing.
+# SSH-ENABLE-BEGIN
+if [ "$sshd_present" != y ]; then
+    echo "No ssh server: nothing is enabled and port 22 is not opened."
+elif [ "$allow_ssh" = "y" ]; then
     echo "Enabling ssh access from other computers (sshd at boot, port 22)."
     sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
     fw_allow 22/tcp || true
@@ -3113,9 +3232,9 @@ elif [ "$keep_access" = y ]; then
     # 14 Nov 26: an upgrade did not ask, so "was not enabled" read as a change; the summary says "kept as it was" too.
     echo "ssh access kept as it was before the upgrade (sshd left as the box had it)."
 else
-    echo "ssh access was not enabled (sshd left as the box had it; the SD"
-    echo "boundary is in sshd_config for whenever ssh is turned on)."
+    echo "Local ssh access only: sshd is left as its package or the box had it, and port 22 is not opened."
 fi
+# SSH-ENABLE-END
 #
 # 15 Sep 26  W.4 PHASE 6: THE INSTALL SETS THE INSTALLING USER'S SD PASSWORD -
 #            THE WINDOWS PORT'S FINISHING STEP (finish-install.ps1:375).  An API
@@ -3535,7 +3654,12 @@ fi
 #   04 Oct 2026: the rule may be firewalld's now; $fw_tool names which.
 #   02 Nov 2026 - S.105: Debian and Ubuntu only now; the messages stand, since
 #   either may have ufw, firewalld or no firewall at all.
-if [ "$allow_ssh" = "y" ]; then
+# 29 Nov 26 - S.315: the six outcomes in plain words: no ssh server (and how to add one), local only, local and remote; no API, local only, local and remote.
+# ACCESS-SUMMARY-BEGIN
+if [ "$sshd_present" != y ]; then
+    echo "ssh access: NO SSH SERVER - none is installed and port 22 is not opened.  To add one later:"
+    echo "  sudo apt-get install openssh-server  then  sudo /usr/local/sbin/ssh-forcecommand --install"
+elif [ "$allow_ssh" = "y" ]; then
     if [ "$fw_tool" != none ]; then
         echo "ssh access: ENABLED - sshd runs at boot; a $fw_tool allow rule for 22 was added."
     else
@@ -3544,10 +3668,16 @@ if [ "$allow_ssh" = "y" ]; then
     fi
 elif [ "$keep_access" = y ]; then
     echo "ssh access: kept as it was before the upgrade - sshd and port 22 left as the box had them."
+elif [ "$fw_active" = y ]; then
+    echo "ssh access: LOCAL only - the ssh server is installed and no $fw_tool rule for 22 was added."
 else
-    echo "ssh access: not enabled - sshd left as the box had it."
+    echo "ssh access: LOCAL only - the ssh server is installed and no rule for 22 was added; no firewall is"
+    echo "  active, so other computers can still reach port 22."
 fi
-if [ "$allow_api" = "y" ]; then
+if [ "$api_choice" = none ]; then
+    echo "API access: NONE - the API listener is not started and not enabled.  To turn it on, as sdsys:"
+    echo "  remote.api local  (this computer only)  or  remote.api on  (other computers too)."
+elif [ "$allow_api" = "y" ]; then
     if [ "$fw_tool" != none ] && [ "${api_fw_added:-n}" = y ]; then
         echo "API access: OPEN - the network API listens on 0.0.0.0:$sd_api_port and a $fw_tool"
         echo "  allow rule for $sd_api_port was added.  Clients still enter an SD user/password."
@@ -3563,6 +3693,7 @@ else
     echo "API access: LOCAL only - the API listens on 127.0.0.1:$sd_api_port; a remote"
     echo "  client reaches it by tunnelling over ssh: ssh -L $sd_api_port:127.0.0.1:$sd_api_port <host>."
 fi
+# ACCESS-SUMMARY-END
 echo "SD password for $tuser_lc (remote access through the SD API): $sd_pw_state."
 case "$sd_pw_state" in
     set|kept*) ;;
@@ -3605,7 +3736,11 @@ echo "running as sdsys on this machine, never from another computer.  A desktop-
 echo "sharing view of the console (VNC, TeamViewer) is a local login and works."
 # 07 Nov 26  S.155: the state read back in SDSYS-SSH-STATE, and how to change it from an ordinary ssh login (a server with no screen has no local sdsys login).
 # SDSYS-SSH-SUMMARY-BEGIN
+# 29 Nov 26  S.315: no ssh server, so no door to report ("not known" said less than that).
+if [ "${sshd_present:-y}" != y ]; then sdsys_ssh_state=no-server; fi
 case "$sdsys_ssh_state" in
+    no-server)
+        echo "SDSYS over ssh: there is no ssh server." ;;
     *sdsys-arm=open*)
         echo "SDSYS over ssh: open.  To shut it:  sudo /usr/local/sbin/sd-elevate sdsys-ssh off"
         case "$sdsys_pw_state" in
@@ -3624,8 +3759,12 @@ if [ "$sd_running_state" = running ]; then
     echo "SD is running now."
     echo
 fi
-echo "Reboot to assure that group memberships are updated"
-echo "and the APIsrvr Service is enabled."
+if [ "$api_choice" = none ]; then
+    echo "Reboot to assure that group memberships are updated."
+else
+    echo "Reboot to assure that group memberships are updated"
+    echo "and the APIsrvr Service is enabled."
+fi
 #
 echo
 echo "After rebooting, open a terminal and enter 'sd'"

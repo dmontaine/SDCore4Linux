@@ -1,6 +1,29 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+29 Nov 26  THE INSTALLER ASKS ABOUT SSH AND THE API AS TWO MENUS, WITH SD CORE FOR WINDOWS' SIX OUTCOMES.
+
+             What        - The two y/N questions about access from other computers are two numbered menus. ssh:
+                           1) no ssh server, 2) local ssh access only, 3) local and remote ssh access; when an ssh
+                           server is already installed the installer says it is kept and offers only local only or
+                           local and remote. The API: 1) no API, 2) local API access only, 3) local and remote API
+                           access. Enter takes the first, the tightest: no ssh server (local only when one is
+                           installed) and no API. Any other answer is asked again. openssh-server is no longer
+                           installed with the build packages: it is installed only for local or local and remote.
+                           With no ssh server nothing is written for sshd and port 22 is not opened, and the closing
+                           summary says how to add one. No API leaves the API socket stopped and disabled, as
+                           remote.api off does. With the configuration kept, the uninstaller now notes an API that
+                           is off, and the next install keeps it off.
+             Why         - The owner, 29 Nov 2026: Windows gives six outcomes and "Linux should never have deviated
+                           from that.  If the ssh server is already installed it is not removed and the question to
+                           ask about installing the ssh server is not asked", asked as "three options for ssh ...
+                           and then the same type of question for API".
+             Does NOT    - Remove an ssh server that is already installed, or close a firewall rule for port 22
+                           that was already there. Local ssh access only adds no rule for port 22; it keeps other
+                           computers out only when a firewall (ufw or firewalld) is active. An upgrade that keeps
+                           the configuration still asks nothing: ssh is left as the machine has it and the API is
+                           kept open, local or off as it was.
+
 29 Nov 26  THE ADMINISTRATOR PAGES NO LONGER ASK YOU TO TYPE A NAME: RUN IN THE BOX IS THE ONE STEP.
 
              What        - Every full-screen administrator page shows the exact command (or the record it will write
