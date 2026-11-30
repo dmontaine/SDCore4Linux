@@ -1,6 +1,15 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  THE F1 HELP OF THREE ADMINISTRATOR PAGES NO LONGER SAYS YOU ARE ASKED TO TYPE A NAME.
+
+             What        - The help (F1 or [?]) of the AI page's accounts box, the gates matrix and the menus page's
+                           Terminal tile said that turning a gate on, or the tile off, asks you to type the account's
+                           name. Since 29 Nov the pages ask nothing typed: they show the command in a box and Run in
+                           the box makes the change. The help now says so.
+             Why         - The pages changed and these four sentences were missed (found by SD Core for Windows).
+             Does NOT    - Change any page or command: only the help text.
+
 29 Nov 26  THE INSTALLER ASKS ABOUT SSH AND THE API AS TWO MENUS, WITH SD CORE FOR WINDOWS' SIX OUTCOMES.
 
              What        - The two y/N questions about access from other computers are two numbered menus. ssh:
