@@ -861,17 +861,14 @@ echo "----------------------------------------------------------------------"
 # echo "The deletesd.sh script has completed."
 echo "The deletesdcore.sh script has completed."
 # --------------------
-echo "Reboot to update user and group information and prior to sd reinstall."
 echo "----------------------------------------------------------------------"
-printf "%b\n" "$YELLOW"
-# Modified by Composer AI - 2026/06/10.
-# read -p "Restart computer now? (y/N) " yn
-read -r -p "Restart computer now? (y/N) " yn
-# --------------------
-case $yn in
-    [yY] ) sudo reboot;;
-    [nN] ) echo;;
-    * ) echo ;;
-esac
+# 1 Dec 26  S.316 stage 2 (owner, 1 Dec 2026, of dropping it as the installer's was on 30 Nov: "Yes, drop it"): the closing "Restart computer
+#           now? (y/N)" is gone - no other version asks it.  What it was for is said instead: a login still carries the groups removed above.
+#           Not printed when installsdcore.sh runs this to upgrade in place (SD_UPGRADE_OVER=1): the install goes on and says its own.
+if [ -z "${SD_UPGRADE_OVER:-}" ]; then
+    printf "%b" "$YELLOW"
+    echo "SIGN OUT AND BACK IN before you install SD Core again: your login still carries the SD groups"
+    echo "this script removed until the next login."
+fi
 printf "%b\n" "$NC"
 exit 0

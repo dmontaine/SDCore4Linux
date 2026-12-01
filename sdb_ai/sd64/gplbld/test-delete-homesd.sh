@@ -15,7 +15,7 @@
 #   H3  accounts kept: nothing is removed and nothing is said
 #   H4  configuration kept: nothing is removed and nothing is said
 #   H5  no directory (the null case): nothing is said, exit 0
-#   S   static: the block comes after the account groups are removed and before the restart question; markers once each
+#   S   static: the block comes after the account groups are removed and before the completion message; markers once each
 #
 # ANCHORED ON THE WORDING: "Removed ... (empty: nothing was kept)." only after rmdir succeeded, "Kept ...: something is still in it." only after it failed.
 # NOT MEASURED HERE: the real /home/sd on a real DELETE (the VM).
@@ -95,9 +95,10 @@ run DELETE yes none
 nb=$(grep -c '^# HOMESD-TIDY-BEGIN$' "$DEL"); ne=$(grep -c '^# HOMESD-TIDY-END$' "$DEL")
 lb=$(grep -n '^# HOMESD-TIDY-BEGIN$' "$DEL" | head -1 | cut -d: -f1)
 lg=$(grep -n 'ACCTGROUPS-DEL-END' "$DEL" | head -1 | cut -d: -f1)
-lr=$(grep -n 'read -r -p "Restart computer now' "$DEL" | head -1 | cut -d: -f1)
+# 1 Dec 26: the closing restart question went (S.316 stage 2, owner "Yes, drop it"); the end of the script is now its completion message
+lr=$(grep -n 'echo "The deletesdcore.sh script has completed."' "$DEL" | head -1 | cut -d: -f1)
 [ "$nb" = 1 ] && [ "$ne" = 1 ] && [ -n "$lb" ] && [ -n "$lg" ] && [ -n "$lr" ] && [ "$lg" -lt "$lb" ] && [ "$lb" -lt "$lr" ] \
-  && row "S  the block once, after the account groups go and before the restart question" ok || row "S  the block once, after the account groups go and before the restart question" no "markers $nb/$ne, lines groups=$lg block=$lb restart=$lr"
+  && row "S  the block once, after the account groups go and before the completion message" ok || row "S  the block once, after the account groups go and before the completion message" no "markers $nb/$ne, lines groups=$lg block=$lb end=$lr"
 
 echo "test-delete-homesd: $pass passed, $fail failed"
 [ "$fail" -eq 0 ] && [ "$pass" -gt 0 ]

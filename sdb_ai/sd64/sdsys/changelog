@@ -1,6 +1,16 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+1 Dec 26  THE UNINSTALL NO LONGER OFFERS TO RESTART THE COMPUTER.
+
+             What        - deletesdcore.sh ends with a notice, SIGN OUT AND BACK IN before you install SD Core again,
+                           in place of "Restart computer now? (y/N)".  An upgrade in place (installsdcore.sh over an
+                           installed SD) runs the uninstaller without the notice and gives its own at the end.
+             Why         - the owner (1 Dec 2026): "Yes, drop it", as the installer's restart question went on 30 Nov.
+                           No other version of SD asks it; signing out is enough for the login to drop the SD groups
+                           the uninstall removed.
+             Does NOT    - Change what the uninstall keeps or deletes, or its other questions.
+
 30 Nov 26  THE SDSYS-OVER-SSH GREETING NAMES THE COMPUTER IN WORDS, NOT AS AN ADDRESS LIKE ::1.
 
              What        - When sdsys signs in over ssh, the greeting said "signed in over ssh from ::1" (or

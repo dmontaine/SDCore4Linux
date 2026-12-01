@@ -1316,8 +1316,10 @@ else
 fi
 
 # UPGRADE-OVER-BEGIN
-# upgrade_over_existing DELETE_SCRIPT: the uninstaller of the SOURCE just fetched, run with its four answers - go on, keep the accounts, keep the
-# configuration, do not restart - so that what is installed is replaced and what the site chose is kept.  Any failure stops the install in words.
+# upgrade_over_existing DELETE_SCRIPT: the uninstaller of the SOURCE just fetched, run with its three answers - go on, keep the accounts, keep the
+# configuration - so that what is installed is replaced and what the site chose is kept.  Any failure stops the install in words.
+# 1 Dec 26  S.316 stage 2: the uninstaller's fourth question ("Restart computer now?") is gone (owner, 1 Dec: "Yes, drop it"); SD_UPGRADE_OVER=1
+#           tells it not to print its own sign-out notice, since this installer prints its own at the end.
 upgrade_over_existing() {
     local del="$1"
     if [ ! -f "$del" ]; then
@@ -1326,7 +1328,7 @@ upgrade_over_existing() {
         return 1
     fi
     echo "SD Core is already installed: upgrading it in place, keeping your accounts and your configuration."
-    if ! printf 'y\ny\ny\nn\n' | bash "$del"; then
+    if ! printf 'y\ny\ny\n' | SD_UPGRADE_OVER=1 bash "$del"; then
         echo "The uninstaller did not finish, so nothing was installed over it."
         return 1
     fi
