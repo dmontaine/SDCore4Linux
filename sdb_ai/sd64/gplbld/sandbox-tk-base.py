@@ -5,7 +5,8 @@
 #   python3 /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/sandbox-tk-base.py <dir> [--build]
 #
 # <dir> is a sandbox made by sandbox-fromtree.py (with --build it is built first from THIS tree; it must be empty or absent).  Exit 0 every row passed, 1 a row failed, 2 it
-# could not run.  The throw-away app `tktest` (gpl.bp/tool_tktest, catalogued $tool_tktest) is given a VOC entry by this suite and by nothing else: it is not a verb of the product.
+# could not run.  The test app `tktest` is this suite's FIXTURE, gplbld/tktest.bp: it ships in no install.  The suite copies it into the sandbox's gpl.bp as zztktest, compiles it there
+# (catalogued $zztktest) and writes the VOC entry tktest; the copy is removed at the end.
 #
 # START-HISTORY:
 # 22 Oct 26 dm  New (S.75, TK-0.1).  Rows written BEFORE the programs; run red on a tree without them.
@@ -14,6 +15,9 @@
 #               os.environ), and sudo_null_case() is the row every setup runs to prove it.  WRITTEN, NOT RUN when added (the owner's rule of 28 Oct).
 # 29 Nov 26 dm  S.314 ("drop the typed names"): tktest's F8 still passes a name; its rows now hold that no name box appears and Run alone runs it; $tk_explain's typed is
 #               read as the beyond-SD flag.  Written, not run.
+# 3 Dec 26 dm  S.338: the test app left the shipped gpl.bp (tool_tktest, owner 3 Dec 26: "Accept them all") and is this suite's fixture gplbld/tktest.bp, compiled into the sandbox
+#               by the setup (a SETUP row that STOPS the suite when it does not compile).  Every row is kept: no shipped page offers a slider, a selector, a label place, colours
+#               of every control kind, accelerators, a 6,000-row table or a pick window at the literal places measured here.  Save as's reason is now the app's literal (11189 deleted).
 # END-HISTORY
 #
 # WHAT IS HELD (plan .claude/plan-fullscreen-toolkit.md 2.1, 2.2, 2.12): at 140 by 43 the foot of the screen is, top to bottom, the status line (row 40, reverse video, the pane in
@@ -40,6 +44,8 @@ sys.path.insert(0, HERE)
 from ptydrive import PtySession    # noqa: E402
 
 TOOL = os.path.join(HERE, "sandbox-fromtree.py")
+APP_SRC = os.path.join(HERE, "tktest.bp")          # S.338: the test app, this suite's fixture (it was the shipped gpl.bp/tool_tktest until 3 Dec 26)
+APP_NAME = "zztktest"                              # its record in the SANDBOX's gpl.bp, catalogued $zztktest, reached through the VOC entry tktest
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][0-9A-B]|\x1b[=>78M]")
 passed = failed = skipped = 0
 
@@ -433,7 +439,7 @@ SLOW = 20.0            # seconds one table action may take on 6,000 rows: genero
 
 
 def tdata(n):
-    """The rows tool_tktest builds (t.build): name, quantity, check, city."""
+    """The rows the test app (tktest.bp) builds (t.build): name, quantity, check, city."""
     out = []
     for r in range(1, n + 1):
         nm = NAMES12[r - 1] if r <= 12 else "row%05d" % r
@@ -1627,7 +1633,7 @@ def dialogs_rows(box, made):
 
 
 # S.88 phase 3.9 (S2), the action registry's PILOT.  `tktest menubar` makes a menu bar on row 0 from the key table ($tk_keys 'menus'): the menu Actions holds Sort (pane A's F3), Refresh
-# (pane B's F5), Save as (no key, and a reason: message 11189) and Quit.  Esc opens the bar in panes A and B.  ***WRITTEN 29 Oct 26, NOT RUN***: the bar's look, the key a dim entry
+# (pane B's F5), Save as (no key, and a reason: the app's literal 'not available now') and Quit.  Esc opens the bar in panes A and B.  ***WRITTEN 29 Oct 26, NOT RUN***: the bar's look, the key a dim entry
 # leaves the menu open on and the status line row (40) are read from the other rows of this suite and from sandbox-home.py, not measured.  Rows that cannot be told from the screen alone
 # say so; the evidence of "the same handler" is the status line the F3 key leaves ('sorted') and the one the menu entry leaves, which only one `case act` writes.
 def pilot_rows(box, made):
@@ -1697,12 +1703,23 @@ def main():
     subprocess.run([sys.executable, TOOL, box, "start"], capture_output=True, text=True, errors="replace", timeout=120)
     made = []
     sudo_null_case(box)
+    app_copies = [os.path.join(box, "sys", d, APP_NAME) for d in ("gpl.bp", "gpl.bp.out")]
     try:
+        # S.338 (3 Dec 26): the test app is the fixture gplbld/tktest.bp, compiled here; a suite whose app did not compile measures nothing, so it STOPS
+        if not os.path.isfile(APP_SRC):
+            bail("the test app %s is missing, so no row of this suite can run" % APP_SRC)
+        shutil.copyfile(APP_SRC, app_copies[0])
+        out = sess(box, "BASIC gpl.bp %s" % APP_NAME)
+        ok = re.search(r"^Compiled 1 program\(s\) with no errors", out, re.M) is not None and not re.search(r"Errors in compile|Unable to load", out)
+        say("    (the fixture %s, %d bytes, copied to %s; BASIC said: %r)" % (APP_SRC, os.path.getsize(APP_SRC), app_copies[0], " | ".join(l.strip() for l in out.strip().split("\n")[-4:])))
+        row("SETUP: the test app gplbld/tktest.bp compiles in the sandbox's gpl.bp as %s (catalogued $%s) with no errors" % (APP_NAME, APP_NAME), ok, out[-400:])
+        if not ok:
+            bail("the test app did not compile in the sandbox, so no row below can be believed")
         with open(os.path.join(box, "sys", "bp", "zztkvoc"), "w", encoding="latin-1") as f:
-            f.write("$internal\n   open 'VOC' to v else crt 'TKVOC no voc' ; stop\n   write 'V':@fm:'CA':@fm:'$tool_tktest' to v, 'tktest'\n   crt 'TKVOC done'\nend\n")
+            f.write("$internal\n   open 'VOC' to v else crt 'TKVOC no voc' ; stop\n   write 'V':@fm:'CA':@fm:'$%s' to v, 'tktest'\n   crt 'TKVOC done'\nend\n" % APP_NAME)
         made.append("zztkvoc")
         out = sess(box, "BASIC bp zztkvoc", "RUN bp zztkvoc")
-        row("SETUP: the VOC entry tktest (the throw-away app, catalogued $tool_tktest) is written", re.search(r"^TKVOC done\s*$", out, re.M) is not None, out[-300:])
+        row("SETUP: the VOC entry tktest (the test app, catalogued $%s) is written" % APP_NAME, re.search(r"^TKVOC done\s*$", out, re.M) is not None, out[-300:])
         who = sess(box, "WHO.AM.I")
         is_admin = re.search(r"Admin\?\s*:\s*Yes", who) is not None
         say("    (the sandbox session is %s)" % ("an administrator" if is_admin else "NOT an administrator"))
@@ -1806,6 +1823,9 @@ def main():
                 p_ = os.path.join(box, "sys", d, nm)
                 if os.path.exists(p_):
                     os.remove(p_)
+        for p_ in app_copies:
+            if os.path.exists(p_):
+                os.remove(p_)
         subprocess.run([sys.executable, TOOL, box, "stop"], capture_output=True, text=True, errors="replace", timeout=120)
     say("\nsandbox-tk-base: %d passed, %d failed, %d skipped" % (passed, failed, skipped))
     sys.exit(1 if failed else 0)

@@ -1,6 +1,30 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  THE TOOLKIT'S TEST APP IS NO LONGER INSTALLED.
+
+             What        - The program $tool_tktest (a test of the full-screen toolkit, never a command: it had
+                           no VOC entry) and its message 11189 are gone from the installed system.  The tests keep
+                           the program in the build tree (gplbld/tktest.bp), so the slider, selector, colours and
+                           pick-window rows it exercised are still run.
+             Why         - It was a leftover of development (owner, 3 Dec 2026).
+             Does NOT    - Change any command, page or screen statement.
+
+3 Dec 26  REMOTE.SSH OFF MAKES AN SSH SERVER SD INSTALLED LISTEN ON THIS COMPUTER ONLY AGAIN.
+
+             What        - For an ssh server the installer added, remote.ssh off now puts SD's local-only file
+                           back (/etc/ssh/sshd_config.d/zz-sd-local-only.conf: sshd checked with sshd -T, the
+                           listener restarted and read back) as well as removing SD's firewall rule, so it works on
+                           a computer with no active firewall too.  The installer records that it added the server
+                           (/etc/sdcore/sshd-by-sd, kept with the server at uninstall); remote.ssh with no keyword
+                           says whose server it is.
+             Why         - Off only moved the firewall rule, so where no firewall is active ssh stayed reachable
+                           from other computers after off.  SD Core for Windows binds its server the same way;
+                           "local" now means the listener on every version (agreed with Windows, 3 Dec 2026).
+             Does NOT    - Reconfigure an ssh server that was there before SD: off there still moves the rule only
+                           and is refused where no firewall gates port 22, and now says why.  Never installs,
+                           removes, enables or disables the ssh server.  Not yet measured on a real install.
+
 3 Dec 26  REMOTE SSH AND THE API OPEN ON EVERY NETWORK; THE ADMINISTRATOR MAY CLOSE SOME AGAIN.
 
              What        - remote.ssh on, remote.api on and the installer's "local and remote" answers add the port

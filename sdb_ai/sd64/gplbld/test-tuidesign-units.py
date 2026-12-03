@@ -10,7 +10,7 @@ WHAT IT HOLDS.  The document's rows parse and carry one of the four tags; a PLAN
 must move to BUILT in the commit that builds it; since 3 Nov 26, when K7 and K8 were built, the document may have no PLANNED row at all); a BUILT row names a check that exists; the document cites no private path.  Against the tree: the 140 by 43 floor
 (tk.h, the IDE) and the 140 by 42 default of a session with no answer (gplsrc/tio.h) are what the document says; the page table is exactly the tool_* programs, with
 their audience; every page on the common rules opens and draws through the toolkit, has the toolkit's menu bar (draw, key and click once each, drawn before the
-frame), F1 help, Ctrl-Q, and F6 to the AI line; no page builds a SCREEN MENUBAR of its own and none binds F10 or F11, except the test app; every page that runs a
+frame), F1 help, Ctrl-Q, and F6 to the AI line; no page builds a SCREEN MENUBAR of its own and none binds F10 or F11; every page that runs a
 command with $tk_run asks $tk_confirm, whose default button is Cancel; the retired tool_masters is gone; and each exception is still an exception (an exempt page
 that gains what it is exempt from fails, so the row is taken out by somebody reading it).
 
@@ -19,7 +19,6 @@ suites); the document's evidence column names them and says which are written an
 
 EXEMPTIONS (the document's section 7, which this list must equal for the tool_* programs):
   tool_keys   E1  no menu bar, no Esc rule, no F1: it shows every key before acting on any (owner's answer 18, 29 Oct 2026)
-  tool_tktest E2  the registry's throw-away test app: its own SCREEN MENUBAR, F2, F6, F10, F11
   tool_home   E6  the AI line is $tk_ai itself (not $tk_aipage); Ctrl-Q signs out; it follows every other rule
 """
 
@@ -33,7 +32,7 @@ GPL = os.path.join(SD64, "sdsys", "gpl.bp")
 MSG = os.path.join(SD64, "sdsys", "messages")
 DOC = os.path.join(SD64, "tui-design.md")
 TAGS = ("BUILT", "PLANNED", "DROPPED", "EXCEPTION", "OPEN")   # OPEN (2 Nov 26 review): put to the owner, not decided - F2's 140x42 default was wrongly called his ruling
-EXEMPT = {"tool_keys": "E1", "tool_tktest": "E2", "tool_home": "E6"}
+EXEMPT = {"tool_keys": "E1", "tool_home": "E6"}      # 3 Dec 26 (S.338): E2, the test app tool_tktest, left gpl.bp (now the fixture gplbld/tktest.bp, no page)
 IDE_MENUS = (11225, 11226, 11227, 11228, 11229, 11230, 11654, 14004, 14019)      # 14004: the Tools menu (S.75 DV10, 3 Nov 26); 14019 the Edit menu (S.180, 8 Nov 26)
 PRIVATE = (".claude", "/home/", "PROJECT_STATUS", "Opus_TUI", "pCloud", "sdcore-mail")
 
@@ -165,7 +164,7 @@ def checks(s):
             obad.append("%s: the table says %s, $tk_open asks %s" % (p, aud, m.group(1)))
     ck("T2 every page opens through $tk_open and draws $tk_frame, and an administrator page (by the table) is the one that asks $tk_open for 'admin'", not obad, "; ".join(obad))
 
-    common = [p for p in pages if p not in ("tool_keys", "tool_tktest")]
+    common = [p for p in pages if p != "tool_keys"]
     mbad = []
     for p in common:
         code = strip_bas(pages[p])
@@ -177,9 +176,9 @@ def checks(s):
                 mbad.append("%s: %d calls of $tk_menubar '%s'" % (p, n, hook))
         if code.find("call $tk_menubar('draw'") > code.find("call $tk_frame("):
             mbad.append("%s: the bar is drawn after the frame" % p)
-    own = [p for p in pages if re.search(r"(?i)\bscreen menubar\b", strip_bas(pages[p])) and p != "tool_tktest"]
-    fkeys = [p for p in pages if re.search(r"\$tk_keys\('add', \w+, 'f1[01]'", strip_bas(pages[p])) and p != "tool_tktest"]
-    ck("T3 every page on the common rules has the toolkit's bar - $tk_menubar draw, key and click once each, the bar drawn before the frame - no page but the test app builds a "
+    own = [p for p in pages if re.search(r"(?i)\bscreen menubar\b", strip_bas(pages[p]))]
+    fkeys = [p for p in pages if re.search(r"\$tk_keys\('add', \w+, 'f1[01]'", strip_bas(pages[p]))]
+    ck("T3 every page on the common rules has the toolkit's bar - $tk_menubar draw, key and click once each, the bar drawn before the frame - no page builds a "
        "SCREEN MENUBAR of its own, and none binds F10 or F11", not mbad and not own and not fkeys, "; ".join(mbad) + " own bar: %r, F10/F11 rows: %r" % (own, fkeys))
     hbad = []
     for p in common:

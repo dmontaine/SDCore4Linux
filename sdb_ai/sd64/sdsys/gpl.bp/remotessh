@@ -17,6 +17,9 @@
 * Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 *
 * START-HISTORY:
+* 03 Dec 26 dm  S.337 (comments only; agreed with SD Core for Windows, its 439): OFF for an ssh server SD installed makes it listen on this
+*               computer only again (sd-elevate puts SD's local-only file back) and is not refused with no active firewall; a server that was
+*               there before SD keeps the rule-only OFF and its refusal.
 * 03 Dec 26 dm  S.332 (comments only): with no active firewall, ON is no longer refused by sd-elevate - it takes out SD's local-only
 *               setting of an ssh server SD installed and says nothing else limits who connects.  OFF is refused there as before.
 * 14 Sep 26 dm  written, from the Windows port's REMOTESSH of 30 Aug 2026 (its
@@ -34,7 +37,8 @@
 *
 *    With no keyword it reports the current setting and changes nothing.
 *
-* IT MOVES THE FIREWALL RULE AND NEVER THE SSH SERVER.  sshd is the
+* IT MOVES THE FIREWALL RULE, AND FOR AN SSH SERVER SD INSTALLED, WHERE THAT
+* SERVER LISTENS; IT NEVER INSTALLS, REMOVES, ENABLES OR DISABLES ONE.  sshd is the
 * distribution's service and an administrator's own shell may be running on it;
 * the port's SSH.SERVER INSTALL | REMOVE is not carried over, because packages
 * are the distribution's to install.  The rule is the installer's own ("ufw
@@ -48,7 +52,10 @@
 * machine does say; this verb says why (10139).  EXCEPT ON with no active
 * firewall (S.332): the one thing keeping other computers out is then SD's own
 * local-only file for an ssh server SD installed, so ON takes it out and says
-* plainly that nothing else limits who connects.
+* plainly that nothing else limits who connects.  AND EXCEPT OFF for an ssh
+* server SD installed (S.337): it puts that file back, so the server listens on
+* this computer only whatever the firewall is.  A server that was there before
+* SD is never reconfigured, and the refusal says so.
 *
 * ADMINISTRATOR ONLY, and audited, as REMOTE.API is.
 *

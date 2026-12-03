@@ -788,7 +788,7 @@ at each key (measure it first: a program of that size in a `screen memo` with `s
 ## 29 Oct 26: the pick window's hot keys, the action palette and the record picker (S.88 3.10A; written, NOT compiled or run)
 
 - `$sl_pickwin(items, title, multi, default, ret, status, src, opts, hot, filtout)` - `hot` and `filtout` are optional (`var.args`, as `$sl_guard`); the
-  8-argument calls of `tool_tktest` are unchanged. A key named in `hot` (values) ends the window with status 2 and `ret` the key's name; `filtout` is the filter
+  8-argument calls of the test app (`tool_tktest` then, the fixture `gplbld/tktest.bp` since 3 Dec 26, S.338) are unchanged. A key named in `hot` (values) ends the window with status 2 and `ret` the key's name; `filtout` is the filter
   text when the window closed. A hot key is tested after the mouse and the resize and before every other key.
 - `$sl_palette(menus, title, ret, status, reason)` - the entries of a menu bar's array in one filtered list, named `Menu > Label`. It answers the entry's
   CODE (status 0), or status 2 with the entry's reason (subvalue 5, else message 11175) for a disabled one. **It is advisory: it runs nothing; the page's own

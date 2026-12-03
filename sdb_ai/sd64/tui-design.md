@@ -41,7 +41,7 @@ against the tree is `gplbld/test-tuidesign-units.py` (no install, no sd; `--self
 | K6 | F6 reaches the AI line on every page (the owner's ruling of 1 Nov 2026): `$tk_aipage` adds the F6 row and the AI > Ask the AI entry when the AI is usable for the account, and the page's own case for F6 gives the line the focus. Without the AI nothing is added and nothing is drawn. | BUILT | test-tuidesign-units.py T5, test-aipage-units.py |
 | K7 | F2 finds an action on every page that has the bar (the owner's "F2 finder", 2 Nov 2026): `$tk_menubar` opens `$sl_palette` on the bar's own menus, every entry as "Menu > Entry" with its key, typing narrows the list, Enter chooses. It answers exactly as the bar does (the action's key, replayed through the page's own case); an entry that cannot be used now says why in a box and is never answered. No page binds F2 (a page that did would win in its pane). | BUILT | test-tk-keys-units.py (finder, reserved), sandbox-tool-query.py q14 |
 | K8 | A context menu on every page that has the bar: a right click opens it at the pointer, Shift-F10 in the middle. A right click on a box that can take the focus and has not got it first moves the focus there, as a click does (the owner, 3 Nov 2026: "Move focus first"), and opens that box's menu; a right click outside such a box, and Shift-F10, give the menu of the box that has the focus. It lists the entries of the bar's menus (not File and Help) whose action the pane with the focus uses, dimmed when not usable now, then "Find an action..." (F2). It answers as the bar does. The Menu key is not decoded (a terminal sends it as a key SD does not name), so Shift-F10 is the keyboard's way. | BUILT | test-tk-keys-units.py (finder, reserved), sandbox-tool-query.py q14 |
-| K9 | F11 is bound by no page. F10 is the bar's and is not a page's own row (only the test app E2 binds either). | BUILT | test-tk-keys-units.py (reserved), test-tuidesign-units.py T3 |
+| K9 | F11 is bound by no page. F10 is the bar's and is not a page's own row. | BUILT | test-tk-keys-units.py (reserved), test-tuidesign-units.py T3 |
 
 ## 3. Boxes, forms and panes
 
@@ -88,7 +88,6 @@ is not there. "Rules" says which of sections 1-4 it follows: `all`, or the excep
 | `tool_remote` | tool.remote | administrator | all |
 | `tool_sessions` | tool.sessions | administrator | all |
 | `tool_test` | tool.test | everyone | all |
-| `tool_tktest` | tktest (no VOC entry) | test only | E2 |
 | `tool_voc` | tool.voc | everyone | all |
 
 ## 6. Dropped
@@ -96,14 +95,13 @@ is not there. "Rules" says which of sections 1-4 it follows: `all`, or the excep
 | Id | Rule | Tag | Evidence |
 |----|------|-----|----------|
 | D1 | The master-file copies page (`tool_masters`) is retired with the copies; Master files is `tool.entries`. | DROPPED | test-tuidesign-units.py T7 (no `tool_masters` in gpl.bp) |
-| D2 | A page building its own `SCREEN MENUBAR` array (the home screen did until 2 Nov 2026). Only the registry's pilot `tool_tktest` still does. | DROPPED | test-tuidesign-units.py T3 |
+| D2 | A page building its own `SCREEN MENUBAR` array (the home screen did until 2 Nov 2026). No page does; the registry's pilot, the test app `tool_tktest`, left `sdsys/gpl.bp` on 3 Dec 2026 (S.338) and is a test fixture of `sandbox-tk-base.py` (`gplbld/tktest.bp`). | DROPPED | test-tuidesign-units.py T3 |
 
 ## 7. Exceptions
 
 | Id | App | What differs | Why | Tag |
 |----|-----|--------------|-----|-----|
 | E1 | `tool_keys` | No menu bar, no Esc rule, no F1. | It exists to show every key, Esc, F10 and Alt and a letter included, before acting on any (the owner's answer 18, 29 Oct 2026). | EXCEPTION |
-| E2 | `tool_tktest` | A throw-away test app of the registry; its own `SCREEN MENUBAR`, F2, F6, F10 and F11. | It is not a verb of the product and goes with the tests (the owner's answer 18). | EXCEPTION |
 | E3 | the debugger (`debug`) | Its own chrome and keys (F2 is abort, as it has been since 2004); on a terminal with no alternate screen it takes the main screen, and on one it cannot draw on it falls back to line mode. | Its command loop predates the toolkit and its keys are users' habit. | EXCEPTION |
 | E4 | SED and CED (`sed`, `ced`, `ced_core`) | Their own key maps (SED's multivalue keys, CED's openQM keys); only their look follows the theme. | Frozen except look (the owner, 28 Oct 2026). | EXCEPTION |
 | E5 | the IDE (`ide`) | Its menus come from messages 11225-11230, 14019, 14004 and 11654: File, Edit, Go, Search, Build, View, Tools, AI, Help (the Edit menu, 8 Nov 26, S.180: every editing key of the editor and the fields pane is on it); F6 is its next pane; it has no F2 finder and no context menu (its menus are not made from a key table). Tools opens the development pages (Files, Dictionary, Vocabulary, Queries, Bulk update, Programs, Tests), each through the IDE's terminal hand-over as Run is, and the IDE comes back after Return. | Its panes are not decided (S.99); the menus are messages so they can be checked for mnemonics. | EXCEPTION |

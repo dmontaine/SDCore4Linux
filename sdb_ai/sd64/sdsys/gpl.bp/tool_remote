@@ -5,6 +5,8 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 03 Dec 26 dm  S.337: the two ssh lines say that OFF makes an ssh server SD installed listen on this computer only again, firewall or none,
+*               and that a server that was there before SD keeps the rule-only OFF.
 * 03 Dec 26 dm  S.332: the two ssh lines say that with no active firewall ON opens an ssh server SD set to this computer only (it is no longer
 *               refused there); OFF is still refused where the firewall gates nothing.
 * 18 Nov 26 dm  S.62 round 6: the help line says "the SD password of sdsys" (the words of 14175-14180 and page 22b), not "the sdsys
@@ -542,7 +544,7 @@ draw.detail:
    begin case
       case view = 1
          lines<-1> = 'ON listens on port 4247 on every address and the firewall allows it, so other computers may connect. LOCAL listens on 127.0.0.1:4247 only. OFF opens no API socket at all.'
-         lines<-1> = 'ssh ON lets the firewall allow port 22; OFF does not. It moves the firewall rule and never the ssh server, and with no active firewall ON opens a this-computer-only ssh server SD installed and says so; OFF is refused where the firewall gates nothing.'
+         lines<-1> = 'ssh ON lets the firewall allow port 22; OFF does not. For an ssh server SD installed, ON also lets it listen for other computers and OFF makes it listen on this computer only, firewall or none. A server that was there before SD is never reconfigured: OFF moves the rule only and is refused where the firewall gates nothing.'
          lines<-1> = 'What is shown above is what the machine says after a change, read back from the socket unit and the firewall, not what this page meant. A and S ask for the word, show the command and run it after you answer Run.'
          lines<-1> = 'Turning a door on lets other computers reach this one; its box says so. The doors off is the delivered state of an install that was not asked to open them.'
       case view = 2
@@ -824,9 +826,9 @@ do.ssh:
    if sw = 'on' then
       el<-1> = 'The firewall allows port 22: other computers may connect to this one over ssh.'
    end else
-      el<-1> = 'The firewall no longer allows port 22: only this computer may connect over ssh.'
+      el<-1> = 'The firewall no longer allows port 22, and an ssh server SD installed listens on this computer only again: only this computer may connect over ssh.'
    end
-   el<-1> = 'This moves the firewall rule and never the ssh server. With no active firewall, on instead lets an ssh server the install set to this computer only listen for others, and says nothing else limits who connects; off there, and either where the firewall allows everything, is refused.'
+   el<-1> = 'This moves the firewall rule, and for an ssh server SD installed where it listens. With no active firewall, on lets such a server listen for others and says nothing else limits who connects, and off makes it listen on this computer only. A server that was there before SD is never reconfigured: off there moves the rule only and is refused where no firewall gates port 22; on is refused where the firewall allows everything.'
    gosub confirm.and.run
    return
 

@@ -159,6 +159,8 @@ gplbld/sd-ai-ctl             : aigate tool-ai
 gplbld/ai-providers          : aigate ai-verb ai-line ai-ide ai-apps tool-ai
 # 7 Nov 26 (S.160): the shipped standing text; the line and the page put it beside the providers file in their sections (ai-line context, tool-ai context)
 gplbld/ai-context            : ai-line tool-ai
+# 3 Dec 26 (S.338): the toolkit's test app, sandbox-tk-base.py's fixture (it was the shipped sdsys/gpl.bp/tool_tktest)
+gplbld/tktest.bp             : tk-base
 gplbld/*.py                  : none
 gplbld/*.sh                  : none
 gplbld/*.md                  : none
@@ -444,7 +446,7 @@ sdsys/gpl.bp/opcodes.h       : @compiler
 sdsys/gpl.bp/int$keys.h      : @compiler @core fixes-b12 editgates net shared winsize ipc
 sdsys/gpl.bp/syscom.h        : @compiler @core
 sdsys/gpl.bp/header.h        : @compiler @core
-# S.75 (22 Oct 26): the full-screen toolkit's shared base (tk.h, tk_*, and the throw-away tool_tktest).
+# S.75 (22 Oct 26): the full-screen toolkit's shared base (tk.h, tk_*; the test app is gplbld/tktest.bp since 3 Dec 26, S.338, mapped in the gplbld block).
 # S.97 stage 1 (1 Nov 26): the AI line on a page of the toolkit ($tk_aipage; pilot tool.voc and tool.files) - its suite ai-pages joins every rule of a program it runs through
 sdsys/gpl.bp/tk_aipage       : ai-pages tk-base tk-keys tool-voc tool-files
 sdsys/messages/1194[34]      : ai-pages
@@ -484,7 +486,6 @@ sdsys/gpl.bp/tk_ai           : ai-line home ai-ide ai-apps tk-base tk-keys tk-re
 # S.88 U9 (2 Nov 26): $tk_pickrec's mode 'list' is the home screen's type-to-find (above tk_*: the first rule that matches wins; it was below and never fired)
 sdsys/gpl.bp/tk_pickrec      : tk-base tk-widgets home tool-query tk-public
 sdsys/gpl.bp/tk_*            : tk-base tk-keys @pages tk-resize termsafe tk-layout ai-pages spview tk-public
-sdsys/gpl.bp/tool_tktest     : tk-base
 # S.75 TK-1 (22 Oct 26): tool.keys, the first real app (a verb for everyone: newvoc and voc_template both have it)
 sdsys/gpl.bp/tool_keys       : tk-keys l2-misc themeroles
 sdsys/gpl.bp/sl_key          : screen viewport ide-small eofkeys idedraw ide ced dbgui tk-base tk-keys @pages realkeys tk-layout tk-resize
@@ -981,7 +982,7 @@ sdsys/messages/1172[0-4]     : docs
 sdsys/messages/11755         : tool-voc tool-files termsafe
 sdsys/messages/1175[6-9]     : tool-query tool-bulk termsafe
 sdsys/messages/11760         : tool-query termsafe
-# S.88 p3.9 (29 Oct 26): 11188 and 11189 the action registry's words (tk_keys 'keylist', the pilot in tool_tktest; 11186 and 11187, never printed, deleted 17 Nov 26, S.62)
+# S.88 p3.9 (29 Oct 26): 11188 the action registry's word (tk_keys 'keylist'; 11186 and 11187, never printed, deleted 17 Nov 26, S.62; 11189, printed only by the test app, deleted 3 Dec 26, S.338)
 sdsys/messages/1118[89]      : tk-base tk-keys
 sdsys/messages/1117[1-5]     : tk-base tk-widgets
 # S.88 F0a (30 Oct 26): the menu bar made from the key table ($tk_menubar) has no page yet, so no page suite runs it; the pilot's suites are tk-base and tk-keys.  11244 is F1's "Keys in this pane" (tk_help)

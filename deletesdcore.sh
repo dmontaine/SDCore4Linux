@@ -8,6 +8,8 @@
 #   rev 2.0  Mar 15 2026 mab - echo -e to printf
 #   - prior history suppressed
 #
+#   03 Dec 2026 dm - S.337: /etc/sdcore/sshd-by-sd (SD installed the ssh server) is kept with the server and said.
+#
 #   03 Dec 2026 dm - S.333: firewalld's API rule comes out of exactly the zones /etc/sdcore/fw-zones records
 #   (no record: the default zone, as before); a zone closed by hand is left so, and with the configuration kept
 #   the zones it was still open in are noted in api-access.saved for the next install; likewise "ufw: narrowed"
@@ -675,6 +677,10 @@ fi
 if sudo test -f /etc/ssh/sshd_config.d/zz-sd-local-only.conf; then
     echo "Kept: the ssh server SD installed still listens on this computer only (/etc/ssh/sshd_config.d/zz-sd-local-only.conf)."
     echo "  To let other computers reach it:  sudo rm /etc/ssh/sshd_config.d/zz-sd-local-only.conf  and restart ssh (ssh.socket on Ubuntu)."
+fi
+# 03 Dec 26 dm - S.337: the record that SD installed the ssh server describes a server that is still there, so it stays with it, said out loud.
+if sudo test -f /etc/sdcore/sshd-by-sd; then
+    echo "Kept: /etc/sdcore/sshd-by-sd, the record that SD installed this computer's ssh server (a reinstall's remote.ssh off uses it)."
 fi
 # LOCAL-ONLY-KEEP-END
 # 01 Nov 26 dm - S.95: --remove above took out BOTH fences, the sshd block first and the two PAM lines after it.  The secret and the recovery codes go always (they are SD's

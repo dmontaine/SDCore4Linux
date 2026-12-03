@@ -26,6 +26,8 @@
 #   O7  a server installed and "local only": openssh-server is not installed again, nothing removes it, and it is NOT made local-only (never reconfigured)
 #   O9  --local-only fails: a warning with the command to finish it, no rule for 22, and the summary says local only was NOT completed
 #   O8  an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says there is no ssh server
+#   O10 (3 Dec 26, S.337) SSHD-BYSD: a server this install added is recorded in /etc/sdcore/sshd-by-sd (a scratch directory here), for local and for
+#       local and remote alike; a server that was already there, and no server at all, are not recorded
 #   P1  openssh-server is not in the required package call, and nothing in the installer removes or purges it
 #   P2  a failing openssh-server install stops the install with exit 1 and says so
 #   W   sshd_installed is defined before ACCESS-ASK; ACCESS-ASK comes before the first sudo; SSH-PACKAGE after PACKAGES-END and before SSH-BOUNDARY
@@ -79,16 +81,19 @@ if [ "${1:-}" = "--selftest" ]; then
   mut summary-local-claims-fw "$M s/^elif \[ \"\$fw_active\" = y \]; then/elif true; then/"
   mut detect-path-only        "s/^sshd_installed() { command -v sshd >\/dev\/null 2>.1 || \[ -x \/usr\/sbin\/sshd \]; }/sshd_installed() { command -v sshd >\/dev\/null 2>\&1; }/"
   mut removes-server          "/^# SSH-PACKAGE-END/i sudo apt-get -y purge openssh-server || true"
+  Y='/^# SSHD-BYSD-BEGIN/,/^# SSHD-BYSD-END/'
+  mut bysd-not-recorded       "$Y s/^    if sudo mkdir -p \"\${sshd_rec%\/\*}\" \\\\$/    if false \\\\/"
+  mut bysd-records-present    "$Y s/^if \[ \"\$sshd_had\" = n \] && \[ \"\$sshd_present\" = y \]; then/if [ \"\$sshd_present\" = y ]; then/"
   echo "selftest: $caught of $total mutants caught, $missed missed"
   [ "$missed" -eq 0 ]; exit $?
 fi
 
 cut_block() { awk -v b="# $1-BEGIN" -v e="# $1-END" '$0 == b {f=1; next} $0 == e {f=0} f {print}' "$INST"; }
 ASK=$(cut_block ACCESS-ASK); PKG=$(cut_block SSH-PACKAGE); BND=$(cut_block SSH-BOUNDARY); ENA=$(cut_block SSH-ENABLE)
-SVC=$(cut_block ENABLE-SERVICES); SUM=$(cut_block ACCESS-SUMMARY)
+SVC=$(cut_block ENABLE-SERVICES); SUM=$(cut_block ACCESS-SUMMARY); BYS=$(cut_block SSHD-BYSD)
 OPTS=$(grep -E '^(set -|IFS=)' "$INST" | head -2)
 echo "installer : $INST"
-for b in ASK PKG BND ENA SVC SUM; do [ -z "${!b}" ] && { echo "test-install-sshchoice: CANNOT RUN - no $b block"; exit 2; }; done
+for b in ASK PKG BYS BND ENA SVC SUM; do [ -z "${!b}" ] && { echo "test-install-sshchoice: CANNOT RUN - no $b block"; exit 2; }; done
 [ -z "$OPTS" ] && { echo "test-install-sshchoice: CANNOT RUN - no set line"; exit 2; }
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -102,8 +107,8 @@ sub() { printf '%s' "${1//\/home\/sd\//$H/}"; }
 run() {
   local which="$1" body
   body="$(sub "$ASK")"
-  if [ "$which" = all ]; then body="$body"$'\n'"$PKG"$'\n'"$BND"$'\n'"$ENA"$'\n'"$SVC"$'\n'"$SUM"; fi
-  : > "$T/log"; rm -f "$T/sshd"; [ "$3" = y ] && : > "$T/sshd"
+  if [ "$which" = all ]; then body="$body"$'\n'"$PKG"$'\n'"${BYS//\/etc\/sdcore\//$T/etc/}"$'\n'"$BND"$'\n'"$ENA"$'\n'"$SVC"$'\n'"$SUM"; fi
+  : > "$T/log"; rm -f "$T/sshd"; [ "$3" = y ] && : > "$T/sshd"; rm -rf "$T/etc"
   printf '%s' "$2" | OPTS="$OPTS" BLK="$body" LOG="$T/log" MARK="$T/sshd" FWACT="${4:-y}" RC_SSH="${5:-0}" RC_LO="${6:-0}" bash -c '
       eval "$OPTS"; YELLOW=""; NC=""; RED=""; sd_api_port=4247; fw_tool=ufw; fw_active=$FWACT; api_fw_added=y
       lg() { { printf "%s" "$1"; shift; printf " %s" "$@"; echo; } >> "$LOG"; }
@@ -203,6 +208,14 @@ row "O9 --local-only fails: a WARNING with the command to finish it, no rule for
 : > "$H/sd.conf"; o=$(run all "3"$'\n'"3"$'\n' n); l=$(calls); rm -f "$H/sd.conf"
 row "O8 an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says no ssh server" \
     "$([[ "$o" != *PROMPT:* && "$l" != *apt-get* && "$l" != *ssh-forcecommand* && "$l" != *fw_allow* && "$o" == *"NO SSH SERVER"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
+# O10 (S.337): the record of a server this install added
+bad=""
+for c in 2 3; do
+  o=$(run all "$c"$'\n'"1"$'\n' n); [ -f "$T/etc/sshd-by-sd" ] && [[ "$o" == *"Recorded that this install added the ssh server"* && "$o" != *"could not record"* ]] || bad="$bad added[$c]"
+done
+o=$(run all "1"$'\n'"1"$'\n' y); [ ! -e "$T/etc/sshd-by-sd" ] && [[ "$o" != *"Recorded that"* ]] || bad="$bad present"
+o=$(run all "1"$'\n'"1"$'\n' n); [ ! -e "$T/etc/sshd-by-sd" ] || bad="$bad none"
+row "O10 a server this install added is recorded in sshd-by-sd (local, and local and remote); one already there, and no server, are not" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad out: $o"
 
 # P1 / P2
 code=$(grep -v '^ *#' "$INST")

@@ -22,6 +22,9 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   03 Dec 2026 dm - S.337 (agreed with SD Core for Windows, its 439): an ssh server this install added is recorded in
+#   /etc/sdcore/sshd-by-sd (SSHD-BYSD), so remote.ssh off can make it listen on this computer only again.
+#
 #   03 Dec 2026 dm - S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): with firewalld, the rules for 22 and the
 #   API go into every active zone, runtime and saved, and each zone is recorded in /etc/sdcore/fw-zones; an
 #   upgrade puts the API back only in the zones the uninstaller found it in (a zone closed by hand stays closed).
@@ -1212,6 +1215,23 @@ fi
 sshd_present=n
 if sshd_installed; then sshd_present=y; fi
 # SSH-PACKAGE-END
+# 03 Dec 26 - S.337 (agreed with SD Core for Windows, its 439): an ssh server THIS install added is recorded in /etc/sdcore/sshd-by-sd, whichever ssh
+#   answer added it, so remote.ssh off can bind it to this computer again later (sd-elevate reads only that the file is there).  A server that was
+#   already installed is not recorded and is never reconfigured.  The record is not removed by the uninstaller, which leaves the server installed.
+#   test-install-sshchoice.sh runs this block.
+# SSHD-BYSD-BEGIN
+sshd_rec=/etc/sdcore/sshd-by-sd
+if [ "$sshd_had" = n ] && [ "$sshd_present" = y ]; then
+    if sudo mkdir -p "${sshd_rec%/*}" \
+        && printf '%s\n' '# The ssh server on this computer was installed by SD Core (sd-elevate reads only that this file is here): remote.ssh off binds it to this computer.' \
+            | sudo tee "$sshd_rec" > /dev/null \
+        && sudo chmod 0644 "$sshd_rec"; then
+        echo "Recorded that this install added the ssh server ($sshd_rec)."
+    else
+        echo "WARNING: could not record that this install added the ssh server ($sshd_rec); remote.ssh off will then move the firewall rule only."
+    fi
+fi
+# SSHD-BYSD-END
 # run this along as only required on Ubuntu 26.04 and
 # don't want to abort if not found on earlier distributions
 sudo apt-get -y --ignore-missing install libcrypt-dev || true
@@ -3355,7 +3375,7 @@ fi
 # 30 Nov 26  S.315 (owner's decision, 30 Nov 2026; comment corrected 3 Dec 26 - Linux BINDS sshd, it does not rely on a firewall rule): a server THIS
 #            install added (sshd_had=n) is made to listen on 127.0.0.1 and ::1 only, by ssh-forcecommand --local-only (SD's own sshd_config.d drop-in,
 #            checked with sshd -T, the listener restarted, what listens read back), so "local only" no longer depends on a firewall being on.  A server
-#            that was already there is never reconfigured ("SD does not reconfigure an ssh server it did not install").  remote.ssh on takes it out.
+#            that was already there is never reconfigured ("SD does not reconfigure an ssh server it did not install").  remote.ssh on takes it out; off puts it back (S.337).
 ssh_local_only=n
 # SSH-ENABLE-BEGIN
 if [ "$sshd_present" != y ]; then

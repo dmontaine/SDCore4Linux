@@ -6,8 +6,8 @@
 
 No sudo, no install, no sd.  Exit 0 every check passed, 1 a check failed, 2 it could not run.  Written 29 Oct 2026.
 
-WHAT IT HOLDS: $sl_pickwin takes two OPTIONAL trailing arguments (hot, filtout; var.args as $sl_guard does) and the four 8-argument callers in tool_tktest are
-still valid; a hot key ends the window with status 2 and the key's name and is tested before the other keys; the filter text is handed back whatever ended the
+WHAT IT HOLDS: $sl_pickwin takes two OPTIONAL trailing arguments (hot, filtout; var.args as $sl_guard does) and an 8-argument call is still valid (Q1, and the
+palette's and the picker's 8-argument calls, Q4; Q3, on the four calls of the test app tool_tktest, went with it on 3 Dec 26, S.338); a hot key ends the window with status 2 and the key's name and is tested before the other keys; the filter text is handed back whatever ended the
 window.  $sl_palette flattens the menus array (separators out, & stripped, submenus to a depth of three, the flag D and the reason in subvalue 5), calls only
 $sl_pickwin, and is ADVISORY (owner's answer 25, 29 Oct): it runs nothing, it opens and writes nothing, and the code reaches ret ONLY in the branch where the
 entry is not disabled.  $sl_picker lists the files with the IDE's own filter, opens the chosen file for reading only, goes back to the files on Esc, and answers
@@ -32,7 +32,6 @@ SDSYS = os.path.join(SD64, "sdsys")
 BP = os.path.join(SDSYS, "gpl.bp")
 MSG = os.path.join(SDSYS, "messages")
 NEEDED = ["sl_pickwin", "sl_palette", "sl_picker", "ide"]
-OPTIONAL = ["tool_tktest"]
 MSGS = [11171, 11172, 11173, 11174, 11175]
 REGRESS = os.path.join(HERE, "regress.sh")
 MAP = os.path.join(HERE, "regress-map.txt")
@@ -98,7 +97,7 @@ def line_no(text, needle):
 
 
 def checks(raw):
-    code = {n: strip_bas(raw[n]) for n in NEEDED + OPTIONAL if n in raw}
+    code = {n: strip_bas(raw[n]) for n in NEEDED if n in raw}
     sq = {n: squeeze(c) for n, c in code.items()}
     out = []
 
@@ -121,9 +120,6 @@ def checks(raw):
         "the loop ends on it",
         ordered(pw, "case k = 'mouse'", "case k = 'resize'", "case hotl # '' and index(@vm : hotl : @vm, @vm : k : @vm, 1) > 0 ret = k st = 'hot' gosub hot.entry case k = 'esc'")
         and "until st = 'done' or st = 'cancel' or st = 'hot'" in pw and pw.count("st = 'hot'") == 3 + 0 and "status = 2" in pw, "")
-    if "tool_tktest" in raw:
-        cnt = call_args(code["tool_tktest"], "call $sl_pickwin(")
-        add("Q3", "the %d calls of $sl_pickwin in tool_tktest still give 8 arguments" % len(cnt), len(cnt) >= 4 and all(c == 8 for c in cnt), repr(cnt))
     pal_calls = call_args(code["sl_palette"], "call $sl_pickwin(")
     pick_calls = call_args(code["sl_picker"], "call $sl_pickwin(")
     add("Q4", "the palette gives $sl_pickwin 8 arguments and the picker 8 (stage 1), 10 (stage 2, with the hot key and the filter text) and 12 (the list mode, with the columns and the entry under the cursor)",
@@ -202,11 +198,9 @@ def checks(raw):
 
 def load():
     raw = {}
-    for n in NEEDED + OPTIONAL:
+    for n in NEEDED:
         p = os.path.join(BP, n)
         if not os.path.isfile(p):
-            if n in OPTIONAL:
-                continue
             raise FileNotFoundError(p)
         with open(p, encoding="latin-1") as f:
             raw[n] = f.read()

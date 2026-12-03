@@ -3,6 +3,7 @@
 # ssh-forcecommand.sh - the ssh half of the SD boundary for SD Core for Linux.
 #
 # START-HISTORY:
+# 03 Dec 26 dm S.337 (comments only): --local-only is also what remote.ssh off runs for an ssh server SD installed (Windows' 439, audit D8).
 # 03 Dec 26 dm S.332 (audit D1): --not-local-only reads the result back from sshd -T and fails when sshd would still listen on loopback alone, so remote.ssh
 #           on (which now also runs where no firewall is active) never reports a door opened that is not.
 # 30 Nov 26 dm S.315 (owner, 30 Nov 2026, on local-only ssh: "Yes, like Windows" - SD Core for Windows scopes only an ssh server SD installed to 127.0.0.1):
@@ -183,12 +184,12 @@
 #   ssh-forcecommand.sh --install   write the block, validate, reload sshd
 #   ssh-forcecommand.sh --remove    take SD's block back out, validate, reload
 #   ssh-forcecommand.sh --refuse    the refusal arm's ForceCommand: say 10074, exit 1
-#   ssh-forcecommand.sh --local-only        SD's drop-in: sshd listens on 127.0.0.1 and ::1 only
+#   ssh-forcecommand.sh --local-only        SD's drop-in: sshd listens on 127.0.0.1 and ::1 only (the installer; remote.ssh off)
 #   ssh-forcecommand.sh --not-local-only    take that drop-in out again (remote.ssh on)
 #   ssh-forcecommand.sh --local-only-state  print "local-only: yes" or "local-only: no"
 #
 # THE LOCAL-ONLY DROP-IN (S.315) is the one file this script writes in sshd_config.d, and only for an ssh server
-# the installer itself installed with "local ssh access only".  ListenAddress is the one keyword sshd ADDS UP from
+# the installer itself installed: with "local ssh access only", and by remote.ssh off (S.337).  ListenAddress is the one keyword sshd ADDS UP from
 # every line rather than taking the first, so a drop-in narrows the addresses only while no other line names
 # one; --local-only asks sshd -T what the whole configuration comes to and refuses anything but loopback.
 #

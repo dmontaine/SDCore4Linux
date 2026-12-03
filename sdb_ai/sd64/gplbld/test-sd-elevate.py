@@ -3,6 +3,11 @@
 
 Written 09 Sep 26 for PRE_RELEASE 14.
 
+03 Dec 26 dm S.337 (Windows' 439, audit D8): S1-S6, remote_ssh off for an ssh server SD installed (the record, or SD's drop-in in place) puts the
+local-only drop-in back with no firewall (S1) and with one, removing the rule too (S3); a server that was there before SD is still refused and told
+why (S2); on after off takes it out again (S4); on records an install before S.337 so the next off works (S5); a drop-in that cannot be written fails
+out loud (S6).  The fake ssh-forcecommand keeps the drop-in as a file.
+
 03 Dec 26 dm S.333 / S.332: the firewalld rows run on gplbld/fake-firewalld.sh, zone by zone, with the helper's whole firewall section lifted; F1-F13 keep
 their meaning, Z1-Z8 hold "every active zone" (open adds to each, records each; status says "OFF on some networks" and names the zone; a read changes
 nothing; close removes only the recorded zones), U5-U7 ufw narrowed by address ("ON for some addresses only"; on puts the rule back and says so), and
@@ -2108,12 +2113,29 @@ def main():
         rec = os.path.join(fake_dir, "fw-zones")
         fc_log = os.path.join(fake_dir, "fc.log")
         with open(os.path.join(fake_dir, "fake-fc"), "w") as f:
+            # S.337: the drop-in is a file ($DROP) the fake writes, removes and reports; FC_LO_FAIL makes --local-only fail as sshd -T would.
             f.write("#!/bin/bash\necho \"$*\" >> \"$FC_LOG\"\n"
-                    "case $1 in --local-only-state) echo 'local-only: no' ;; --not-local-only) echo 'ssh-forcecommand: REMOVED - the drop-in' ;; esac\n")
+                    "case $1 in\n"
+                    "  --local-only-state) if [[ -f $DROP ]]; then echo 'local-only: yes'; else echo 'local-only: no'; fi ;;\n"
+                    "  --not-local-only) rm -f \"$DROP\"; echo 'ssh-forcecommand: REMOVED - the drop-in' ;;\n"
+                    "  --local-only) [[ -n ${FC_LO_FAIL:-} ]] && { echo 'ssh-forcecommand: FAILED - another ListenAddress'; exit 1; }\n"
+                    "                : > \"$DROP\"; echo 'ssh-forcecommand: LOCAL ONLY - sshd listens on this computer only' ;;\n"
+                    "esac\n")
         os.chmod(os.path.join(fake_dir, "fake-fc"), 0o755)
 
-        def fw_setup(running, default, active, perm=None, rt=None, record=None):
+        drop = os.path.join(fake_dir, "zz-sd-local-only.conf")
+        bysd = os.path.join(fake_dir, "etc", "sshd-by-sd")
+
+        def fw_setup(running, default, active, perm=None, rt=None, record=None, dropin=False, by_sd=False):
             shutil.rmtree(state, ignore_errors=True)
+            shutil.rmtree(os.path.dirname(bysd), ignore_errors=True)
+            if os.path.exists(drop):
+                os.remove(drop)
+            if dropin:
+                open(drop, "w").close()
+            if by_sd:
+                os.makedirs(os.path.dirname(bysd))
+                open(bysd, "w").close()
             os.makedirs(os.path.join(state, "perm")); os.makedirs(os.path.join(state, "rt"))
             open(os.path.join(state, "log"), "w").close()
             if running:
@@ -2142,16 +2164,19 @@ def main():
         def rec_lines():
             return [l for l in open(rec).read().splitlines() if not l.startswith("#")] if os.path.exists(rec) else []
 
+        def fclog():
+            return open(fc_log).read() if os.path.exists(fc_log) else ""
+
         lift = ("PROG=sd-elevate; DRY=0; SD_API_PORT=4247; step() { printf '%s: %s\\n' \"$PROG\" \"$*\"; \"$@\"; }; "
                 "eval \"$(sed -n '/^ufw_state()/,/^# 02 Nov 26 dm - S.106/p' \"$1\")\"; "
-                "need_root() { :; }; SD_FWD_RECORD=$REC; SSH_FC=$FC; "
+                "need_root() { :; }; SD_FWD_RECORD=$REC; SSH_FC=$FC; SD_SSHD_BY_SD=$BYSD; "
                 "type fwd_add_allow >/dev/null 2>&1 && type remote_ssh >/dev/null 2>&1 && type fw_kind >/dev/null 2>&1 "
                 "|| { echo 'NOT LIFTED'; exit 9; }; ")
         base = "/usr/bin" + os.pathsep + "/bin"
 
         def lifted(call, with_fakes=True, extra_env=None):
             env = dict(os.environ, PATH=(bindir + os.pathsep + base) if with_fakes else base,
-                       FAKE_FW=state, REC=rec, FC=os.path.join(fake_dir, "fake-fc"), FC_LOG=fc_log)
+                       FAKE_FW=state, REC=rec, FC=os.path.join(fake_dir, "fake-fc"), FC_LOG=fc_log, DROP=drop, BYSD=bysd)
             env.update(extra_env or {})
             p = subprocess.run(["/bin/bash", "-c", lift + call, "lift", HELPER], capture_output=True, text=True, env=env)
             return p.returncode, (p.stdout or "") + (p.stderr or "")
@@ -2222,6 +2247,29 @@ def main():
             ("N2 remote_ssh on, a firewall active but admitting everything: still REFUSED (3), the drop-in left",
              dict(running=True, default="public", active=["public"], perm={"public": ["target ACCEPT"]}), "FW=firewalld; remote_ssh on", 3, None,
              lambda o: "REFUSED" in o and not (os.path.exists(fc_log) and "--not-local-only" in open(fc_log).read()), True),
+            # S.337 (Windows' 439, audit D8): off binds an ssh server SD installed to this computer again.
+            ("S1 remote_ssh off, SD's server (recorded), NO firewall: the drop-in is put back, not refused, and status says OFF",
+             dict(running=False, default="public", active=[], by_sd=True), "FW=none; remote_ssh off", 0, None,
+             lambda o: "--local-only\n" in fclog() and os.path.exists(drop) and "REFUSED" not in o
+                       and "Remote ssh access is OFF (sshd listens on this computer only)." in o and "installed by   : SD " in o, False),
+            ("S2 remote_ssh off, a server that was there before SD, NO firewall: still REFUSED (3), it says SD does not reconfigure it, no drop-in",
+             dict(running=False, default="public", active=[]), "FW=none; remote_ssh off", 3, None,
+             lambda o: "REFUSED" in o and "SD does not reconfigure an ssh server it did not install" in o and "--local-only\n" not in fclog()
+                       and not os.path.exists(drop) and "installed by   : not SD" in o, False),
+            ("S3 remote_ssh off, SD's server, firewalld active: the drop-in is put back AND SD's rule leaves its recorded zone",
+             dict(running=True, default="public", active=["public"], perm={"public": [P22]}, rt={"public": [P22]}, record=["22/tcp public"], by_sd=True),
+             "FW=firewalld; remote_ssh off", 0, None,
+             lambda o: "--local-only\n" in fclog() and os.path.exists(drop) and P22 not in zset("perm", "public") and P22 not in zset("rt", "public")
+                       and rec_lines() == [], True),
+            ("S4 off then on, SD's server, NO firewall: off puts the drop-in back, on takes it out again",
+             dict(running=False, default="public", active=[], by_sd=True), "FW=none; remote_ssh off && remote_ssh on", 0, None,
+             lambda o: fclog().find("--local-only\n") != -1 and fclog().find("--local-only\n") < fclog().find("--not-local-only") and not os.path.exists(drop), False),
+            ("S5 an install before S.337 (drop-in, no record): on records SD's server, so the next off puts the drop-in back",
+             dict(running=False, default="public", active=[], dropin=True), "FW=none; remote_ssh on && remote_ssh off", 0, None,
+             lambda o: os.path.exists(bysd) and os.path.exists(drop) and "recorded in" in o and fclog().rfind("--local-only\n") > fclog().find("--not-local-only"), False),
+            ("S6 off, SD's server, NO firewall, the drop-in cannot be written: FAILED (1), it says ssh is still reachable",
+             dict(running=False, default="public", active=[], by_sd=True), "export FC_LO_FAIL=1; FW=none; remote_ssh off", 1, None,
+             lambda o: "FAILED" in o and "still reachable from other computers" in o and not os.path.exists(drop), False),
         ]
         for name, setup, call, want_rc, want_out, check, with_fakes in FWD_ROWS:
             fw_setup(**setup)

@@ -3,6 +3,11 @@
 # sd-elevate - the single privileged helper for SD Core for Linux.
 #
 # START-HISTORY:
+# 3 Dec 26 dm - S.337 (agreed with SD Core for Windows, 3 Dec 2026, its RELEASE_1.1 439; network audit D8): for an ssh server SD installed (the
+#               installer's record SD_SSHD_BY_SD, or SD's local-only drop-in in place) remote-ssh off puts the drop-in back ($SSH_FC --local-only, which
+#               checks sshd -T and reads the listener back) and removes SD's rule as before, so off works with no active firewall too.  A server that was
+#               there before SD keeps the rule-only off, refused where the firewall gates nothing, and the refusal says SD does not reconfigure it.  on
+#               that takes the drop-in out writes the record if it is missing (an install before S.337), so the next off can put it back.
 # 3 Dec 26 dm - S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): with firewalld, remote-api on / remote-ssh on add the port to EVERY ACTIVE zone,
 #               runtime and saved, no --reload; the zones SD added it to are recorded in /etc/sdcore/fw-zones and off / local remove it from exactly
 #               those (a zone that already admitted it is left alone and not recorded; no record at all is a pre-S.333 rule, removed from the default
@@ -879,6 +884,25 @@ remote_api() {
   return 0
 }
 
+# 3 Dec 26 dm - S.337.  WHOSE ssh SERVER IT IS.  The installer writes SD_SSHD_BY_SD when it installed openssh-server itself (installsdcore.sh,
+# SSHD-BYSD); SD's local-only drop-in is written only for such a server, so its presence says the same for an install before the record.  For SD's
+# server remote-ssh off binds sshd to this computer again; a server that was there before SD is never reconfigured.  The record is root's, 0644, in
+# root's /etc/sdcore; only its presence is read, and a symbolic link is not taken.  It outlives an uninstall, as the server and its drop-in do.
+SD_SSHD_BY_SD=/etc/sdcore/sshd-by-sd          # Fixed: never taken from the environment
+ssh_local_only_now() { [[ -x $SSH_FC ]] && [[ $("$SSH_FC" --local-only-state 2>/dev/null) == 'local-only: yes' ]]; }
+ssh_by_sd() { { [[ -f $SD_SSHD_BY_SD && ! -L $SD_SSHD_BY_SD ]]; } || ssh_local_only_now; }
+ssh_by_sd_record() {   # writes the record if it is missing; says so either way it ends
+  [[ -f $SD_SSHD_BY_SD && ! -L $SD_SSHD_BY_SD ]] && return 0
+  if [[ ! -L $SD_SSHD_BY_SD ]] && mkdir -p "${SD_SSHD_BY_SD%/*}" &&
+     printf '%s\n' '# The ssh server on this computer was installed by SD Core (sd-elevate reads only that this file is here): remote.ssh off binds it to this computer.' \
+       > "$SD_SSHD_BY_SD" && chmod 0644 "$SD_SSHD_BY_SD"; then
+    printf '%s: recorded in %s that SD installed this ssh server, so remote.ssh off can make it listen on this computer only again\n' "$PROG" "$SD_SSHD_BY_SD"
+  else
+    printf '%s: WARNING - could not record in %s that SD installed this ssh server; remote.ssh off will move the firewall rule only\n' "$PROG" "$SD_SSHD_BY_SD" >&2
+  fi
+  return 0
+}
+
 ssh_show() {
   if [[ $DRY -eq 1 ]]; then printf '%s: (dry run - state not read)\n' "$PROG"; return 0; fi
   local sshd fw rules verdict
@@ -896,8 +920,10 @@ ssh_show() {
   printf 'firewall       : %s %s; rules allowing ssh: %s\n' "$FW" "$fw" "${rules:-none}"
   [[ $fw != absent ]] && fw_zones_line
   local lonly=no
-  [[ -x $SSH_FC ]] && [[ $("$SSH_FC" --local-only-state 2>/dev/null) == 'local-only: yes' ]] && lonly=yes
+  ssh_local_only_now && lonly=yes
   printf 'listens on     : %s\n' "$([[ $lonly == yes ]] && echo 'this computer only (SD'"'"'s local-only file)' || echo 'the addresses sshd_config names')"
+  # 3 Dec 26 S.337: whose server it is decides what off does.
+  printf 'installed by   : %s\n' "$(ssh_by_sd && echo 'SD (off makes it listen on this computer only)' || echo 'not SD (off moves the firewall rule only)')"
   if [[ $lonly == yes ]]; then
     verdict="OFF (sshd listens on this computer only)"
   elif [[ $fw != active-deny ]]; then
@@ -915,29 +941,38 @@ ssh_show() {
 }
 
 remote_ssh() {
-  local mode=$1 fw= left nofw=0
+  local mode=$1 fw= left nofw=0 bysd=no lonly=no
   need_root
   [[ $mode == show ]] && { ssh_show; return 0; }
   if [[ $DRY -eq 0 ]]; then
     fw; fw=$(fw_state)
+    ssh_local_only_now && lonly=yes
+    ssh_by_sd && bysd=yes
     # 3 Dec 26 S.332 (audit D1): "on" with NO ACTIVE firewall - Debian 13 (none) and Ubuntu (ufw inactive) as shipped - is not refused: the one thing
     # that keeps other computers out there is SD's own local-only drop-in, so on takes it out and says plainly that nothing else limits who connects.
-    # A firewall that is active but admits everything (active-allow) is still refused, and so is off with no active firewall: a rule there gates nothing.
+    # A firewall that is active but admits everything (active-allow) is still refused for on.
+    # 3 Dec 26 S.337 (Windows' 439, audit D8): "off" for an ssh server SD installed puts the drop-in back whatever the firewall is, so it is not
+    # refused; off for a server that was there before SD moves the rule only, and is refused where a rule gates nothing, saying why.
     if [[ $mode == on && ( $fw == absent || $fw == inactive ) ]]; then
       nofw=1
+    elif [[ $mode == off && $bysd == yes ]]; then
+      :   # not refused, whatever the firewall is: the drop-in below gates it
     elif [[ $fw != active-deny ]]; then
       printf '%s: REFUSED - the firewall (%s) is %s, so a rule for port 22 would gate nothing; nothing was changed\n' "$PROG" "$FW" "$fw" >&2
+      [[ $mode == off ]] && printf '%s: this ssh server was not installed by SD, and SD does not reconfigure an ssh server it did not install, so off could only move a firewall rule\n' "$PROG" >&2
       ssh_show
       return 3
     fi
   fi
   if [[ $mode == on ]]; then
     # 30 Nov 26 S.315: an ssh server the installer added for "local ssh access only" listens on 127.0.0.1 and ::1 alone (SD's
-    # drop-in); a firewall rule would reach nothing, so the drop-in goes first.  off does not put it back: it moves the rule only.
+    # drop-in); a firewall rule would reach nothing, so the drop-in goes first.
     # 3 Dec 26 S.332: ssh-forcecommand --not-local-only restarts the listener and asks sshd -T that it now listens beyond loopback (it fails if not).
+    # 3 Dec 26 S.337: the drop-in proved SD installed the server; the record keeps that once it is gone, for the next off (an install before S.337).
     if [[ $DRY -eq 1 || -x $SSH_FC ]]; then
       step "$SSH_FC" --not-local-only || return 1
     fi
+    [[ $DRY -eq 0 && $lonly == yes ]] && ssh_by_sd_record
     if (( nofw )); then
       # An installed but inactive ufw or firewalld gets the rule in its saved configuration, as the installer's "local and remote" does, so turning
       # it on later does not shut ssh out.  With none installed there is nothing to add it to.
@@ -947,8 +982,26 @@ remote_ssh() {
       fw_add_allow 22/tcp || return 1
     fi
   else
-    fw_delete_allow 22/tcp || return 1
-    if [[ $DRY -eq 0 ]]; then
+    # 3 Dec 26 S.337: SD's server listens on this computer only again (sshd -T checked, the listener restarted and read back), then SD's rule goes,
+    # from every recorded zone (S.333).  If the drop-in cannot be written, ssh stays reachable: with a firewall gating it the rule still goes and a
+    # WARNING says the rest; with none, off fails and says so.
+    if [[ $DRY -eq 0 && $bysd == yes ]]; then
+      if [[ $lonly == yes ]]; then
+        printf '%s: the ssh server SD installed already listens on this computer only (SD'"'"'s local-only file is in place)\n' "$PROG"
+      elif ! step "$SSH_FC" --local-only; then
+        if [[ $fw == active-deny ]]; then
+          printf '%s: WARNING - the ssh server SD installed could not be made to listen on this computer only (see above); the firewall rule is still removed\n' "$PROG" >&2
+        else
+          printf '%s: FAILED - the ssh server SD installed could not be made to listen on this computer only (see above), and no active firewall gates port 22: ssh is still reachable from other computers\n' "$PROG" >&2
+          ssh_show
+          return 1
+        fi
+      fi
+    fi
+    if [[ $fw != absent ]]; then
+      fw_delete_allow 22/tcp || return 1
+    fi
+    if [[ $DRY -eq 0 && $fw != absent ]]; then
       left=$(fw_ssh_rules)
       [[ -n $left ]] && printf '%s: WARNING - other rules still allow ssh and were not added by SD: %s\n' "$PROG" "$(printf '%s' "$left" | tr '\n' ';')"
     fi
