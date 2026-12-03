@@ -3,6 +3,8 @@
 * Copyright (c) Donald Montaine
 *
 * START-HISTORY:
+* 03 Dec 26 dm S.321: a path that does not exist is refused and not counted; a group account's path counts only when its chmod worked (the
+*              AccountMigration round trip measured n.done counting a path nothing happened to).  !acc_own_record, for callers that are not $internal.
 * 02 Dec 26 dm S.321 New (account-work-spec B4, Windows leading; owner, 2 Dec 2026: "I can't imagine that sdsys would own files that are
 *              created by a different account in their own directory").
 * END-HISTORY
@@ -78,8 +80,19 @@ $include int$keys.h
          if err = '' then err = p : ': inside SDSYS'
          continue
       end
+*     3 Dec 26 (found by the AccountMigration round trip): a path that does not exist is refused, not counted (K$PATH.IN judges the part
+*       that exists), and a group account's path counts only when its chmod worked; a user account's counts when the root helper's chown did
+      if not(ospath(p, OS$EXISTS)) then
+         if err = '' then err = p : ': it does not exist'
+         continue
+      end
 *     group read and write (and search on a directory), as the account's users make their files
-      os.execute "chmod g+rwX -- '" : p : "' 2>/dev/null"
+      os.execute "chmod g+rwX -- '" : p : "' 2>&1" capturing ch.out
+      ch.err = os.error()
+      if user = '' and ch.err # 0 then
+         if err = '' then err = p : ': chmod g+rwX failed: ' : trim(ch.out<1>)[1, 120]
+         continue
+      end
       if user # '' then
          os.execute "sudo -n /usr/local/sbin/sd-elevate chown-account '" : user : "' '" : group : "' '" : p : "' >/dev/null 2>&1"
          if os.error() # 0 then

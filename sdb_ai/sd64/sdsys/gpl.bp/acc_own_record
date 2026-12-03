@@ -1,0 +1,43 @@
+* ACC_OWN_RECORD
+* Give one record of a directory file in an account to that account (account-work-spec B4), for a caller that is not $internal.
+* Copyright (c) Donald Montaine
+*
+* START-HISTORY:
+* 03 Dec 26 dm S.321 New (the AccountMigration rework: a program that is not $internal gets no mapped name from ospath(id, OS$MAPPED.NAME),
+*              so it could not name a directory file's record on disk for !acc_own).
+* END-HISTORY
+*
+* START-DESCRIPTION:
+*
+*    call !acc_own_record(acc.name, file.path, id, n.done, err)
+*
+*    The administrator's only.  file.path is the directory file's data path (absolute); id is the record id as SD holds it.  The id is mapped
+*    to its name on disk here and the path given to !acc_own, with its rules (inside the account, existing, owner and group write).
+*
+* END-DESCRIPTION
+*
+* START-CODE
+
+$internal
+subroutine acc_own_record(acc.name, file.path, id, n.done, err)
+$catalog !acc_own_record
+
+$include keys.h
+$include int$keys.h
+
+   n.done = 0
+   err = ''
+   if not(kernel(K$ADMINISTRATOR, -1)) then
+      err = sysmsg(2001) ;* Command requires administrator privileges
+      return
+   end
+   if file.path = '' or id = '' then
+      err = 'no file or record named'
+      return
+   end
+   call !acc_own(acc.name, file.path : @ds : ospath(id, OS$MAPPED.NAME), n.done, err)
+   return
+
+end
+
+* END-CODE

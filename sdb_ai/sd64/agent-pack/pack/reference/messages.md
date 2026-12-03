@@ -11806,7 +11806,7 @@ User is not an administrator
 Command requires administrator privileges
 ```
 
-cited by: `acc_mkfile`, `audit_read`, `backupa`, `catalog`, `config`, `copytoaccount`, `cproc`, `createa` and 28 more
+cited by: `acc_mkfile`, `acc_own_record`, `audit_read`, `backupa`, `catalog`, `config`, `copytoaccount`, `cproc` and 29 more
 
 ### msg:2002
 > kind=message tier=reference since=- src=sdsys/messages/2002:1#b8493524
