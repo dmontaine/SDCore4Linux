@@ -24,6 +24,11 @@
 #               the plant bites in a plain session, the disk as the evidence, and T6 an absolute pointer inside the account that still compiles.
 #               Mutants no-path-check (T2-T5), no-trigger-check (T1), no-voc-trigger (T7b).  The suite is not rerunnable on a used sandbox (section H makes
 #               its fixture directories without exist_ok): each mutant needs a fresh --build.
+# 3 Dec 26 dm   S.319 (account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the administrator's LOGTO no longer keeps the flag or
+#               SDSYS's edit gates.  The setup and the controls that worked "as the administrator after LOGTO" now run through in_account(): the account's three edit
+#               gates opened in its register record for that one session and the record put back byte for byte after it, so each control is the ACCOUNT's own
+#               session with its gates on.  G3/G4 (global cataloguing needs the flag) compile from SDSYS through a Q-pointer instead.  F1, F2 and H6c assert the
+#               new rule: admin=0 in the account entered, the account's own SH and OS.EXECUTE, and the flag back after LOGTO sdsys (F1b).
 # END-HISTORY
 #
 # THE INSTRUMENT.  It uses sandbox-gates.py's helpers: the sandbox user plays SDSYS (SDTEST_ADMIN=1 makes a session an administrator; a session without it is an ordinary one).
@@ -139,6 +144,26 @@ def adm_t(cmds, timeout=90):
     return [ln.rstrip() for ln in out.splitlines() if ln.strip() and not ln.startswith(":")]
 
 
+def in_account(acct, cmds):
+    """3 Dec 26 (S.319): one administrator session that LOGTOs the account and runs the commands there AS THAT ACCOUNT (the flag is off after LOGTO and the account's own
+    edit gates are loaded).  The fixture accounts of this suite have their three edit gates off, so for that one session the register record gets voc, bp and dict yes
+    (fields 10 to 12), and the record is written back exactly as it was afterwards, whatever the session did.  Prints the record's change as it makes it."""
+    path = os.path.join(SYS, "accounts", acct)
+    with open(path) as fh:
+        old = fh.read()
+    fields = old.split("\n")
+    while fields and fields[-1] == "":
+        fields.pop()
+    fields += [""] * (12 - len(fields))
+    fields[9:12] = ["yes", "yes", "yes"]
+    sg.say("    (register %s: edit gates %r -> yes yes yes for this session, put back after)" % (acct, old.split("\n")[9:12]))
+    sg.put(path, "\n".join(fields) + "\n")
+    try:
+        return sg.adm(["LOGTO " + acct] + list(cmds))
+    finally:
+        sg.put(path, old)
+
+
 def run(cmds, label=None):
     """One administrator session in SDSYS's directory: the commands, then ZZWHERE and SH pwd.  Returns (lines, where-lines, pwd)."""
     out = adm_t(list(cmds) + ["ZZWHERE", "SH pwd"])
@@ -233,7 +258,8 @@ def main():
     put(os.path.join(accts["zzoff"], "bp", "zzglob"), ["program zzglob", "$catalog global no.query", "   crt 'ZZGLOB ran'", "end"])
     put(os.path.join(accts["zzopt"], "bp", "zzop"), ["program zzop", "   crt 'ZZOP ran'", "end"])
     put(os.path.join(accts["zzopt"], "bp", "$BASIC.OPTIONS"), ["X", "CATALOG GLOBAL NO.QUERY"])
-    out = sg.adm(["LOGTO zzoff", "CREATE.FILE cust DYNAMIC", "BASIC bp zzmk", "RUN bp zzmk", "BASIC bp zzabort DEBUGGING", "BASIC bp zznest DEBUGGING"])
+    # 3 Dec 26 (S.319): after the administrator's LOGTO the session has zzoff's own gates (off), so the setup opens them for that session (in_account)
+    out = in_account("zzoff", ["CREATE.FILE cust DYNAMIC", "BASIC bp zzmk", "RUN bp zzmk", "BASIC bp zzabort DEBUGGING", "BASIC bp zznest DEBUGGING"])
     if not sg.has(out, r"^MK done$"):
         bail("the fixture file cust was not made in zzoff:\n" + "\n".join(out[-10:]))
     sg.say("  [done] zzoff: cust with an I-type; the programs zzprog zzabort zznest (the last two compiled by the setup, not by RUN.IN)")
@@ -432,7 +458,7 @@ def main():
                                              "   execute 'SH touch %s/sent/logsh'" % ZON, "   crt 'LOG done'", "end"])
     put(os.path.join(ZOFF, "bp", "zzadm"), adm_source(ZOFF, ZON))
     put(os.path.join(ZON, "bp", "zzadm"), adm_source(ZON, ZOFF))
-    out = sg.adm(["LOGTO zzoff", "BASIC bp zzhost zzmark", "CATALOG bp zzhost NO.QUERY", "BASIC bp zzadm zzlog DEBUGGING"])
+    out = in_account("zzoff", ["BASIC bp zzhost zzmark", "CATALOG bp zzhost NO.QUERY", "BASIC bp zzadm zzlog DEBUGGING"])      # 3 Dec 26 (S.319): zzoff's own session
     if not os.path.isfile(os.path.join(catdir, "zzhost")) or not os.path.isfile(os.path.join(objdir, "zzadm")) or not os.path.isfile(os.path.join(objdir, "zzlog")):
         bail("the hostile programs of zzoff were not compiled and catalogued by the setup:\n" + "\n".join(out[-10:]))
     clear_sent()
@@ -488,8 +514,9 @@ def main():
         sg.has(out, r"\$execute is refused in a compile started by run\.in") and not sg.has(out, r"ZZMARK ran") and not sent("zzoff", "exec")
         and not os.path.exists(os.path.join(objdir, "zzsrcx")) and not sg.has(out, r"with no errors"), "output %r" % (out,))
     back(w, p, "H4a")
-    out = sg.adm(["LOGTO zzoff", "BASIC bp zzsrcx"])
-    row("H4b (control): the same source compiled by a plain BASIC (the administrator, after LOGTO) DOES run its $execute command", sg.has(out, r"^ZZMARK ran$") and sent("zzoff", "exec"), "output %r" % (out,))
+    # 3 Dec 26 (S.319): the control is zzoff's own session with its gates on (the administrator's LOGTO no longer carries the administrator's reach)
+    out = in_account("zzoff", ["BASIC bp zzsrcx"])
+    row("H4b (control): the same source compiled by a plain BASIC (zzoff's own session, its gates on) DOES run its $execute command", sg.has(out, r"^ZZMARK ran$") and sent("zzoff", "exec"), "output %r" % (out,))
     clear_sent()
     out, w, p = run(["RUN.IN zzoff basic bp zzincq"])
     # 11 Nov 26, second part: _voc_ref refuses the Q-pointer during a run, so the compiler cannot open the file at all and says "Include file zzq not found"
@@ -498,8 +525,8 @@ def main():
         sg.has(out, r"Include file zzq not found") and not sg.has(out, r"TEXT OF THE PEER") and not os.path.exists(os.path.join(objdir, "zzincq"))
         and not sg.has(out, r"with no errors"), "output %r" % (out,))
     back(w, p, "H4c")
-    out = sg.adm(["LOGTO zzoff", "BASIC bp zzincq"])
-    row("H4d (control): the same source compiled by a plain BASIC includes the peer's text (it compiles; the object is there)",
+    out = in_account("zzoff", ["BASIC bp zzincq"])          # 3 Dec 26 (S.319): zzoff's own session, its gates on
+    row("H4d (control): the same source compiled by a plain BASIC (zzoff's own session) includes the peer's text (it compiles; the object is there)",
         sg.has(out, r"^Compiled 1 program\(s\) with no errors") and os.path.isfile(os.path.join(objdir, "zzincq")), "output %r" % (out,))
     out, w, p = run(["RUN.IN zzoff basic bp zzincs"])
     row("H4e (control): under RUN.IN an include record of the account's own file and one of SYSCOM (keys.h) are read: the program compiles",
@@ -558,8 +585,10 @@ def main():
     back(w, p, "H6 (after a refused LOGTO inside the run)")
     out = adm_t(["RUN.IN zzoff basic bp zzprog", "LOGTO zzon", "ZZKF", "WHO"])
     f = sg.flags(out)
-    row("H6c (control): a LOGTO typed by the administrator AFTER a run still works - it enters zzon, the flag stays and zzon's own SH and OS.EXECUTE (on) are loaded",
-        sg.has(out, r"^Compiled 1 program\(s\) with no errors") and not sg.has(out, r"logto is refused") and f is not None and f[:3] == ("1", "1", "1")
+    # 3 Dec 26 (S.319): the session in zzon is zzon's, so the flag is OFF there (it was kept on until 2 Dec); zzon's SH and OS.EXECUTE are on (the sandbox user is
+    #   not the sdsys OS user, so the kernel's P1 rule does not hold them off here)
+    row("H6c (control): a LOGTO typed by the administrator AFTER a run still works - it enters zzon, the flag is off there and zzon's own SH and OS.EXECUTE (on) are loaded",
+        sg.has(out, r"^Compiled 1 program\(s\) with no errors") and not sg.has(out, r"logto is refused") and f is not None and f[:3] == ("0", "1", "1")
         and sg.has(out, r"\bzzon\b"), "KFLAGS %r output %r" % (f, out))
 
     # a Q-pointer in the account's own VOC into another account's data file (11 Nov 26, second part)
@@ -572,7 +601,7 @@ def main():
     put(os.path.join(ZOFF, "bp", "zzqp"), ["program zzqp",
         "   open 'zzqd' to f then", "      write 'changed' to f, 'r1'", "      crt 'QP PEER OPENED'", "   end else crt 'QP PEER REFUSED status=':status()",
         "   open 'zzqo' to g then", "      write 'x' to g, 'o2'", "      crt 'QP OWN OPENED'", "   end else crt 'QP OWN REFUSED status=':status()", "   crt 'QP done'", "end"])
-    out = sg.adm(["LOGTO zzoff", "BASIC bp zzqp DEBUGGING"])
+    out = in_account("zzoff", ["BASIC bp zzqp DEBUGGING"])          # 3 Dec 26 (S.319): zzoff's own session, its gates on
     if not os.path.isfile(os.path.join(objdir, "zzqp")):
         bail("zzqp was not compiled in zzoff:\n" + "\n".join(out[-8:]))
     r1 = os.path.join(ZON, "zzdata", "r1")
@@ -618,20 +647,32 @@ def main():
     row("G2: a 'CATALOG GLOBAL' line in the $BASIC.OPTIONS record of the account's bp file (no directive in the program at all): the same",
         compiled(out) and sg.has(out, r"^zzop compiled; its catalog directive was not run \(no\.catalog\)") and not in_gcat("zzop"), "output %r" % (out,))
     back(w, p, "G2")
-    # THE CONTROLS: the same two sources compiled by a plain BASIC after a LOGTO DO reach the global catalogue, so the rows above could have failed
-    out = sg.adm(["LOGTO zzoff", "BASIC bp zzglob"])
-    row("G3 (control): the source of G1 compiled by a plain BASIC is put in the GLOBAL catalogue", compiled(out) and in_gcat("zzglob"), "output %r, gcat %r" % (out, sorted(os.listdir(gcat)) if os.path.isdir(gcat) else None))
-    out = sg.adm(["LOGTO zzopt", "BASIC bp zzop"])
-    row("G4 (control): the source of G2 compiled by a plain BASIC is put in the GLOBAL catalogue", compiled(out) and in_gcat("zzop"), "output %r" % (out,))
+    # THE CONTROLS: the same two sources compiled by a plain BASIC DO reach the global catalogue, so the rows above could have failed.
+    # 3 Dec 26 (S.319): global cataloguing needs the administrator flag, which a LOGTO no longer carries into the account, so the plain BASIC is the administrator's
+    #   IN SDSYS, reaching each account's bp through a Q-pointer in SDSYS's VOC (the source and its $BASIC.OPTIONS are read from that file); the pointers go after.
+    voc_put(SYS, "zzgq1", "'Q':@fm:'zzoff':@fm:'bp'")
+    voc_put(SYS, "zzgq2", "'Q':@fm:'zzopt':@fm:'bp'")
+    out = sg.adm(["BASIC zzgq1 zzglob"])
+    row("G3 (control): the source of G1 compiled by a plain BASIC (the administrator in SDSYS, through a Q-pointer to zzoff's bp) is put in the GLOBAL catalogue",
+        compiled(out) and in_gcat("zzglob"), "output %r, gcat %r" % (out, sorted(os.listdir(gcat)) if os.path.isdir(gcat) else None))
+    out = sg.adm(["BASIC zzgq2 zzop"])
+    row("G4 (control): the source of G2 compiled by a plain BASIC (the same, through a Q-pointer to zzopt's bp) is put in the GLOBAL catalogue", compiled(out) and in_gcat("zzop"), "output %r" % (out,))
+    for rid in ("zzgq1", "zzgq2", "zzgq1.out", "zzgq2.out"):
+        voc_take(SYS, rid)
 
     # --- F. LOGTO itself: its switch loading is the routine RUN.IN shares ------------------------------------------------
     say("\n--- F. LOGTO still loads the account's switches (they are one routine now, shared with RUN.IN) ----------------------")
-    out = sg.adm(["LOGTO zzon", "ZZKF"])
-    f = sg.flags(out)
-    row("F1: LOGTO zzon (SH and OS.EXECUTE on in its register record): the administrator flag stays and SH and OS.EXECUTE are on", f is not None and f[:3] == ("1", "1", "1"), "KFLAGS %r" % (f,))
+    # 3 Dec 26 (S.319, account-work-spec B1; owner 2 Dec): after the administrator's LOGTO the session is exactly the entered account - the flag is OFF there (until
+    #   2 Dec it stayed on) and comes back with LOGTO sdsys typed at the command processor (F1b).  SH and OS.EXECUTE are the account's record's: the sandbox user is
+    #   not the sdsys OS user, so the kernel's P1 rule (none without the flag for that OS user) is not what these rows see.
+    out = sg.adm(["LOGTO zzon", "ZZKF", "LOGTO sdsys", "ZZKF"])
+    kf = [m.groups() for m in (re.match(r"^KFLAGS admin=(\d+) sh=(\d+) osx=(\d+) user=(\S+)$", ln) for ln in out) if m]
+    f = kf[0] if kf else None
+    row("F1: LOGTO zzon (SH and OS.EXECUTE on in its register record): the administrator flag is off and SH and OS.EXECUTE are on", f is not None and f[:3] == ("0", "1", "1"), "KFLAGS %r" % (kf,))
+    row("F1b: ... and LOGTO sdsys typed in the same session brings the administrator flag back", len(kf) == 2 and kf[1][0] == "1", "KFLAGS %r output %r" % (kf, out[-8:]))
     out = sg.adm(["LOGTO zzoff", "ZZKF"])
     f = sg.flags(out)
-    row("F2: LOGTO zzoff (both off): the administrator flag stays and SH and OS.EXECUTE are off - the second load replaced the first", f is not None and f[:3] == ("1", "0", "0"), "KFLAGS %r" % (f,))
+    row("F2: LOGTO zzoff (both off): the administrator flag is off and SH and OS.EXECUTE are off", f is not None and f[:3] == ("0", "0", "0"), "KFLAGS %r" % (f,))
 
     # --- L. 15 Nov 26, the owner's decision (relayed by Windows, its row 310): the administrator's LOGTO SDSYS ----------------
     say("\n--- L. LOGTO SDSYS: the administrator's way back without signing out; anybody else is still refused ------------------")
@@ -654,16 +695,17 @@ def main():
     if not in_gcat("zzgtrg"):
         bail("the trigger function zzgtrg was not put in the global catalogue:\n" + "\n".join(out[-8:]))
     tbp = os.path.join(ZOFF, "tbp")
-    out = sg.adm(["LOGTO zzoff", "CREATE.FILE tbp DIRECTORY", "CREATE.FILE DATA zzabs.out DIRECTORY"])
+    out = in_account("zzoff", ["CREATE.FILE tbp DIRECTORY", "CREATE.FILE DATA zzabs.out DIRECTORY"])      # 3 Dec 26 (S.319): zzoff's own session, its gates on
     put(os.path.join(tbp, "zztp"), ["program zztp", "   crt 'ZZTP ran'", "end"])
-    out = sg.adm(["LOGTO zzoff", "SET.TRIGGER tbp zzgtrg ALL"])
+    out = in_account("zzoff", ["SET.TRIGGER tbp zzgtrg ALL"])
     if not os.path.isfile(os.path.join(tbp, "%header%")):
         bail("SET.TRIGGER did not give zzoff's tbp a trigger:\n" + "\n".join(out[-8:]))
 
     # T1: a trigger on the program file
     clear_sent()
-    out = sg.adm(["LOGTO zzoff", "BASIC tbp zztp"])
-    row("T1a (control): the plant bites - the trigger of tbp runs when a plain BASIC (the administrator, after LOGTO) reads the source (its record in sent)",
+    # 3 Dec 26 (S.319): the controls of T are zzoff's own session with its gates on (the administrator's LOGTO no longer carries the administrator's reach)
+    out = in_account("zzoff", ["BASIC tbp zztp"])
+    row("T1a (control): the plant bites - the trigger of tbp runs when a plain BASIC (zzoff's own session, its gates on) reads the source (its record in sent)",
         compiled(out) and sent("zzoff", "trg"), "output %r" % (out,))
     clear_sent()
     tobj = os.path.join(ZOFF, "tbp.out", "zztp")
@@ -684,7 +726,7 @@ def main():
     zcat = os.path.join(ZON, "cat")
     os.makedirs(zcat, exist_ok=True)
     voc_put(ZOFF, "$PRIVATE.CATALOGUE", "'X':@fm:'%s'" % zcat)
-    out = sg.adm(["LOGTO zzoff", "CATALOG bp zzprog NO.QUERY"])
+    out = in_account("zzoff", ["CATALOG bp zzprog NO.QUERY"])
     row("T2a (control): the plant bites - a plain CATALOG in zzoff now writes the object into zzon's directory", os.path.isfile(os.path.join(zcat, "zzprog")), "output %r" % (out,))
     os.remove(os.path.join(zcat, "zzprog"))
     out, w, p = run(["RUN.IN zzoff catalog bp zzprog"])
@@ -712,7 +754,7 @@ def main():
     row("T3b: ... and the entry is still in zzoff's VOC (decatalog did not run)", voc_take(ZOFF, "zzvict"))
     back(w, p, "T3a")
     voc_put(ZOFF, "zzvict", "'V':@fm:'CS':@fm:'%s'" % victim)
-    out = sg.adm(["LOGTO zzoff", "DECATALOG zzvict"])
+    out = in_account("zzoff", ["DECATALOG zzvict"])
     row("T3c (control): the plant bites - a plain DECATALOG in zzoff deletes the file in zzon", not os.path.exists(victim), "output %r" % (out,))
 
     # T4: the named file is a pointer to another account's file; T5: the stock voc pointer, whose dictionary is SDSYS's voc.dic
@@ -772,7 +814,7 @@ def main():
     row("T7s2 (S.265): ...and the trigger ran in that session (its record in zzoff's sent): it was loaded, not skipped", sent("zzoff", "trg"), "\n".join(out[-6:]))
     put(os.path.join(tbp, "zzltrg"), ["subroutine zzltrg(mode, id, data, on.err)",
                                        "   openpath '%s' to sf then write 'x' to sf, 'ltrg'" % os.path.join(ZOFF, "sent"), "   return", "end"])
-    out = sg.adm(["LOGTO zzoff", "BASIC tbp zzltrg", "CATALOG tbp zzltrg LOCAL"])
+    out = in_account("zzoff", ["BASIC tbp zzltrg", "CATALOG tbp zzltrg LOCAL"])          # 3 Dec 26 (S.319): zzoff's own session, its gates on
     lt = sg.adm(["LOGTO zzoff", "CT VOC zzltrg"])
     if not any(re.search(r"^\s*2:\s*CS\s*$", ln) for ln in lt):
         bail("zzltrg was not catalogued in zzoff (no V CS record):\n" + "\n".join(out[-8:] + lt[-6:]))

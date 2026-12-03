@@ -490,10 +490,13 @@ def modify_section():
 
 
 def logto_section():
-    say("\n--- LOGTO: the account the person SIGNED ON to decides (owner, 17 Oct: sign-on only) ------------------------------")
+    # 3 Dec 26 (S.319, account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the ENTERED account's gates decide now.
+    #   Until then the sign-on account decided (owner, 17 Oct).  The pairs are the same, so each row now expects the opposite of what it did.
+    say("\n--- LOGTO: the account ENTERED decides (owner, 2 Dec: the session is exactly the entered account) --------------------")
     for n in LOGTO_ACCOUNTS:
         build(n)
-    for start, target, allowed in (("zzlga", "zzlgb", True), ("zzlgd", "zzlgc", False)):
+    for start, target in (("zzlga", "zzlgb"), ("zzlgd", "zzlgc")):
+        allowed = LOGTO_ACCOUNTS[target][0] == "yes"
         want = "gates on" if LOGTO_ACCOUNTS[start][0] == "yes" else "gates off"
         out = g.plain(start, ["LOGTO " + target, "WHO", "RUN bp zzprobe"])
         d = {}
@@ -505,8 +508,8 @@ def logto_section():
             g.has(out, r"^\d+ %s from %s$" % (target, start)), repr(out[:6]))
         got_ok = all(d.get(name, (None, None)) == ("OK", "1") for name, _k, _s, _c in CHANGES)
         got_no = all(d.get(name, (None, None)) == ("REFUSED", "0") for name, _k, _s, _c in CHANGES)
-        row("...every change in %s is %s: the gates of %s, where the person signed on, and not %s's" % (
-            target, "made" if allowed else "refused", start, target), got_ok if allowed else got_no, repr(d))
+        row("...every change in %s is %s: the gates of %s, the account entered, and not those of %s, where the person signed on" % (
+            target, "made" if allowed else "refused", target, start), got_ok if allowed else got_no, repr(d))
 
 
 def upgrade_section():

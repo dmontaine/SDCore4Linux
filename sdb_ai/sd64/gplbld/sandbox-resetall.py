@@ -152,14 +152,17 @@ def main():
 
     # 14 Nov 26 (owner ruling relayed by Windows 275): "when sdsys logs to another account it always needs to be at the prompt not taken into home".  An ADMINISTRATOR session's
     # LOGTO runs no LOGIN paragraph of the account it enters (the row above is the control: the plain session's LOGTO runs it) and the session is in that account at the prompt.
+    # 3 Dec 26 (S.319, account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the session is in zzon WITHOUT the
+    #   administrator flag now (admin=0); the LOGIN rule is unchanged.  Its sh and os here are zzon's record's: the sandbox user plays SDSYS but is not
+    #   the sdsys OS user, so the kernel's P1 rule (no SH / OS.EXECUTE for a sdsys-OS-user process without the flag) is the install witness's to show.
     out = g.adm(["LOGTO zzon", "ZZKF"])
     fl = g.flags(out)
-    row("275  an administrator's LOGTO runs NO LOGIN paragraph of zzon (the plain session's does: the control above) and the session carries on, still the administrator",
-        not g.has(out, r"LOGIN RAN") and fl is not None and fl[0] == "1", show(out))
+    row("275  an administrator's LOGTO runs NO LOGIN paragraph of zzon (the plain session's does: the control above), and the session is zzon without the administrator flag",
+        not g.has(out, r"LOGIN RAN") and fl is not None and fl[0] == "0", show(out))
     out = g.adm(["LOGTO zzon RESET ALL", "ZZKF"])
     fl = g.flags(out)
-    row("275  ...and LOGTO ... RESET ALL by the administrator runs none either",
-        not g.has(out, r"LOGIN RAN") and fl is not None and fl[0] == "1", show(out))
+    row("275  ...and LOGTO ... RESET ALL by the administrator runs none either, and the flag is off there too",
+        not g.has(out, r"LOGIN RAN") and fl is not None and fl[0] == "0", show(out))
 
     for acct_dir, names in ((off, ("zzraa1", "zzraa2", "zzrab1", "zzrab2", "zzra3", "zzra4")), (on, ("zzlg", "zzra3", "zzra4"))):
         for p in names:

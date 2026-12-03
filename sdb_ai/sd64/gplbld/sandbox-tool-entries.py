@@ -55,6 +55,13 @@
 #        Field 1 (the type; the owner, 3 Nov 26): refused on three records before any box, the disk unchanged; on one record the box warns "X" -> "PA", Run changes it, U puts it back.
 #        Mutants: global-no-rule, global-stops, undo-no-digest, undo-after-write, field1-any-count.
 # NOT HELD: SDSYS in the group (a sandbox has no sdsys user: the column can only say no or n/a here), the help text itself (sandbox-docs.py).
+#
+# START-HISTORY:
+# 3 Dec 26 dm   S.319 (account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the administrator's LOGTO now has the entered
+#               account's edit gates, so the fixture steps that compile or make files in an account (zpother, the zecust2 dictionary, the reader zzerd, zgp2 in ze2,
+#               whose gates are all off) run through in_account(): the gates opened in the register record for that one session, the record put back exactly after.
+#               The read-only oracles (COUNT VOC, COUNT DICT, the reader zzerd run by snap) need no gate and are unchanged.
+# END-HISTORY
 import importlib.util
 import os
 import re
@@ -184,6 +191,29 @@ def voc_write(prog, items):
         bail("%s did not run:\n%s" % (prog, "\n".join(out[-6:])))
 
 
+def in_account(acct, cmds):
+    """3 Dec 26 (S.319): one administrator session that LOGTOs the account and runs the commands there AS THAT ACCOUNT (the account's own edit gates are loaded).  An account
+    whose gates are not all on gets voc, bp and dict yes in its register record (fields 10 to 12) for that one session, and the record is written back exactly as it was
+    afterwards, whatever the session did; one whose gates are all on (ze1) is not touched."""
+    path = os.path.join(sh.SYS, "accounts", acct)
+    with open(path) as fh:
+        old = fh.read()
+    fields = old.split("\n")
+    while fields and fields[-1] == "":
+        fields.pop()
+    fields += [""] * (12 - len(fields))
+    opened = [f.strip().lower() for f in fields[9:12]] != ["yes", "yes", "yes"]
+    if opened:
+        say("    (register %s: edit gates %r -> yes yes yes for this session, put back after)" % (acct, fields[9:12]))
+        fields[9:12] = ["yes", "yes", "yes"]
+        g.put(path, "\n".join(fields) + "\n")
+    try:
+        return g.adm(["LOGTO %s" % acct] + list(cmds))
+    finally:
+        if opened:
+            g.put(path, old)
+
+
 def count_voc(acct):
     """The number of entries of the account's VOC, counted by a SEPARATE administrator session in the account (the oracle for the page's count)."""
     out = g.adm(["LOGTO %s" % acct, "COUNT VOC"])
@@ -221,12 +251,12 @@ def setup_page():
     voc_write("zzefix", [("ze1", "zzqa", ["PA", "DISPLAY QA1"]), ("ze1", "zzqb", ["V", "CA", "$zzkf"]), ("ze1", "zzonly1", ["X", "text one"]),
                          ("ze2", "zzqa", ["PA", "DISPLAY QA2"]), ("ze2", "zzonly2", ["X", "text two"]), ("ze5", "zzqc", ["PA", "DISPLAY QC"])])
     # M1c: programs.  zpbuilt is compiled in ze1 (its object is in ze1's bp.out), zpsrc is source only; ze2 has zpother, compiled.  The compile is done by an administrator session in the
-    # account (LOGTO, then BASIC), so bp.out is what BASIC made, not something this suite wrote.
+    # account (LOGTO, then BASIC), so bp.out is what BASIC made, not something this suite wrote.  3 Dec 26 (S.319): that session is the account's own, so in_account.
     for acct, progs in (("ze1", ("zpbuilt", "zpsrc")), ("ze2", ("zpother",))):
         for pid in progs:
             g.put(os.path.join(apath(acct), "bp", pid), "program %s\n   crt '%s ran'\nend\n" % (pid, pid.upper()))
     for acct, pid in (("ze1", "zpbuilt"), ("ze2", "zpother")):
-        out = g.adm(["LOGTO %s" % acct, "BASIC bp %s" % pid])
+        out = in_account(acct, ["BASIC bp %s" % pid])
         if not has(out, r"^Compiled 1 program\(s\) with no errors"):
             bail("the program %s was not compiled in %s:\n%s" % (pid, acct, "\n".join(out[-6:])))
     # M1b: a data file with a dictionary in two accounts, made by an administrator session in the account (CREATE.FILE makes the pointer, the data and the dictionary) and a program
@@ -238,7 +268,7 @@ def setup_page():
             body.append("   write '%s':@fm:'%s':@fm:'':@fm:'%s':@fm:'10L':@fm:'S' on d, '%s'" % (ity, f2, head, iid))
         body += ["   crt 'ED done'", "end"]
         g.put(os.path.join(apath(acct), "bp", "zzed"), "\n".join(body) + "\n")
-        out = g.adm(["LOGTO %s" % acct, "CREATE.FILE %s DYNAMIC" % fname, "BASIC bp zzed", "RUN bp zzed"])
+        out = in_account(acct, ["CREATE.FILE %s DYNAMIC" % fname, "BASIC bp zzed", "RUN bp zzed"])
         if not has(out, r"^ED done$"):
             bail("the dictionary of %s in %s was not made:\n%s" % (fname, acct, "\n".join(out[-8:])))
 
@@ -646,7 +676,7 @@ def fixture_e10():
     both start here.  Returns the directory of links."""
     for acct in ("ze1", "ze2"):
         g.put(os.path.join(apath(acct), "bp", "zzerd"), ER_SRC)
-        out = g.adm(["LOGTO %s" % acct, "BASIC bp zzerd"])
+        out = in_account(acct, ["BASIC bp zzerd"])          # 3 Dec 26 (S.319)
         if not has(out, r"^Compiled 1 program\(s\) with no errors"):
             bail("the reader zzerd was not compiled in %s:\n%s" % (acct, "\n".join(out[-6:])))
     g.put(os.path.join(sh.SYS, "bp", "zzerd"), ER_SRC)
@@ -1085,7 +1115,7 @@ def zw_fixture():
         for f in os.listdir(cat1):
             if f.lower().startswith("zwdel"):
                 os.remove(os.path.join(cat1, f))
-    out = g.adm(["LOGTO ze1", "BASIC bp zwdel", "CATALOG bp zwdel"])
+    out = in_account("ze1", ["BASIC bp zwdel", "CATALOG bp zwdel"])          # 3 Dec 26 (S.319): ze1's gates are on, so its record is not touched
     if not has(out, r"^Compiled 1 program\(s\) with no errors"):
         bail("zwdel was not compiled in ze1:\n" + "\n".join(out[-6:]))
     zeob = os.path.join(apath("ze1"), "zeob.bp")
@@ -1458,7 +1488,7 @@ def zg_fixture():
             if os.path.exists(path):
                 os.chmod(path, 0o644)
             g.put(path, ZG_SRC % pid)
-        out = g.adm(["LOGTO %s" % acct] + ["BASIC bp %s" % pid for pid in pids])
+        out = in_account(acct, ["BASIC bp %s" % pid for pid in pids])          # 3 Dec 26 (S.319)
         if len([ln for ln in out if re.match(r"^Compiled 1 program\(s\) with no errors", ln)]) != len(pids):
             bail("E14's programs were not compiled in %s:\n%s" % (acct, "\n".join(out[-8:])))
     os.chmod(os.path.join(apath("ze1"), "bp", "zgpro"), 0o444)                 # its WRITE fails (SD writes a directory file's record in place: SAFEDIR is off)
