@@ -5,6 +5,8 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 3 Dec 26 dm  S.329 (owner, 3 Dec 2026): &bulk.undo& is closed to other users each time a change opens it (go-rwx in SDSYS, o-rwx in another account); a failure
+*              refuses the change.
 * 28 Oct 26 dm  S.88 L2: the four boxes are panes of the layout service ($tk_layout): at 140 by 43 exactly the boxes the page has always drawn, in a bigger window the Result box takes the
 *               rows and every box is wider; the dry run keeps and shows as many changed records as the Result box has rows (at least the 20 it always did).
 * 28 Oct 26 dm  S.88 phase 2 (S2): check.undo calls $tk_ownfile, the test moved out unchanged so that TOOL.QUERY makes the same one of &queries&.
@@ -1193,6 +1195,27 @@ check.undo:
    uck = 0
    ucw = ''
    call $tk_ownfile(uf, UNDOF, uck, ucw)
+   if uck then gosub private.undo
+   return
+
+* 03 Dec 26 S.329 (owner, 3 Dec 2026: undo files readable "only by the administrator on both Linux and Windows"): the undo file holds records as they were, so
+*   no other local user may read it.  In SDSYS (the administrator's own records, and other accounts' through it) it is closed to all but its owner, sdsys; in
+*   another account to everyone outside the account (its own Linux user, or a group account's group, as the account's data files are).  Done every time it is
+*   opened for a change, so a file made before this is closed too; a chmod that fails refuses the change.
+private.undo:
+   up.path = fileinfo(uf, FL$PATH)
+   if @who = 'sdsys' then up.mode = 'go-rwx' else up.mode = 'o-rwx'
+   up.cmd = "chmod -R " : up.mode : " -- '" : up.path : "' 2>&1"
+*  owner, 3 Dec 2026: "only sdsys should be able to read those files not every administrator" - in SDSYS every file in it must also be sdsys's own
+   if @who = 'sdsys' then
+      up.cmd = up.cmd : ' && { test -z "$(find ' : "'" : up.path : "'"
+      up.cmd = up.cmd : ' ! -user "$(id -u)" -print -quit)" || { echo a file in it is not owned by the session user, sdsys; false; }; }'   ;* an SDSYS session runs as sdsys
+   end
+   os.execute up.cmd capturing up.out
+   if os.error() # 0 then
+      uck = 0
+      ucw = UNDOF : ' could not be closed to other users (chmod ' : up.mode : '): ' : trim(up.out<1>)[1, 80]
+   end
    return
 
 undo.file:

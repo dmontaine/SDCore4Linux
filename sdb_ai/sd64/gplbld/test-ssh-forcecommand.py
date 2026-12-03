@@ -362,6 +362,10 @@ def main():
            code == 0 and not os.path.exists(lfile) and st.strip() == "local-only: no")
     code, out = run("--not-local-only", lcfg, sshd=stub)
     record("state", "--not-local-only with nothing there exits 0 and says so", code == 0 and "nothing to take out" in out)
+    # 3 Dec 26 (S.334, Windows' 453): with no file of SD's it still reads sshd -T back: the administrator's own loopback-only ListenAddress fails.
+    code, out = run("--not-local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
+    record("refuse", "S.334: --not-local-only with no SD file fails when sshd -T says loopback only (the administrator's own ListenAddress), changing nothing",
+           code == 1 and "nothing to take out" in out and "still listens on this computer only" in out and not os.path.exists(lfile))
     # 3 Dec 26 (S.332): --not-local-only reads sshd -T back, and fails when sshd would still listen on loopback alone.
     run("--local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
     code, out = run("--not-local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)

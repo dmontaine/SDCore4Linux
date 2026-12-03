@@ -103,10 +103,12 @@ def checks(raw):
     rs = block(pg, "run.select")
     uf = block(pg, "undo.file")
     ck("TB3", "the page runs exactly TWO commands: the select built by build.select (run.select, EXECUTE ... TRAPPING ABORTS CAPTURING ... RTNLIST) and the constant that makes the undo file (undo.file); it runs nothing through $tk_run, "
-       "reaches no operating system command, file, account or program (no os.execute, openseq, openpath, logto, perform, chain, enter, sh)",
+       "reaches no operating system command, file, account or program (no openseq, openpath, logto, perform, chain, enter, sh), but for ONE os.execute: "
+       "3 Dec 26 S.329's chmod of the undo file in private.undo (owner: \"only sdsys should be able to read those files not every administrator\")",
        len(re.findall(r"^\s*execute\b", code, re.M)) == 2 and len(re.findall(r"^\s*execute\b", nostr(rs), re.M)) == 1 and len(re.findall(r"^\s*execute\b", nostr(uf), re.M)) == 1
        and "execute ssent trapping aborts capturing sout rtnlist slv" in rs and "execute MKUNDO trapping aborts capturing mkout" in uf
-       and not re.search(r"^\s*(os\.execute|osopen|oswrite|osread|osdelete|oslist|openseq|openpath|logto|perform|chain|enter|sh|execute\.list)\b", code, re.M)
+       and len(re.findall(r"^\s*os\.execute\b", code, re.M)) == 1 and "os.execute up.cmd capturing up.out" in block(pg, "private.undo")
+       and not re.search(r"^\s*(osopen|oswrite|osread|osdelete|oslist|openseq|openpath|logto|perform|chain|enter|sh|execute\.list)\b", code, re.M)
        and "$tk_run" not in pg and "$tk_runx" not in pg and "!sh" not in pg, "")
     bs = block(pg, "build.select")
     ck("TB4", "the select sentence is made in ONE place from the page's own words: the file's name after check.name, an item that is @id or a name that passed check.name, an operator found in the page's own table, and a value only as quote.val returned it (qout); "

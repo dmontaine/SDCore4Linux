@@ -297,7 +297,8 @@ def section_r2(p):
     p.key("home", 0.4)
     p.key("enter", 1.2)
     T = norm(p.text())
-    arow("R2f", "S with on shows 'remote.ssh on' in a box that says the firewall will allow port 22 and that it never moves the ssh server", box_open(p) and "remote.ssh on" in T and "port 22" in T and "never the ssh server" in T, T[-500:])
+    # 3 Dec 26 (S.337): the box no longer says "never the ssh server" - for a server SD installed it also moves where it listens; one that was there is never reconfigured
+    arow("R2f", "S with on shows 'remote.ssh on' in a box that says the firewall will allow port 22, that SD's own server's listener moves too, and that one already there is never reconfigured", box_open(p) and "remote.ssh on" in T and "port 22" in T and "where it listens" in T and "never reconfigured" in T, T[-500:])
     p.key("esc", 1.0)
     arow("R2g", "nothing was run: the audit trail has no remote.api and no remote.ssh line", not [ln for ln in audit_lines()[a0:] if "remote.api" in ln or "remote.ssh" in ln], "")
 

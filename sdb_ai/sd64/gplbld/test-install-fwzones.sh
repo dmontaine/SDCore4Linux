@@ -18,8 +18,11 @@
 #   I3  the upgrade form (a zone list): only the listed zone gets it; another active zone, closed by hand, stays closed and unrecorded
 #   I4  firewalld stopped: the default zone's saved set gets it, recorded, and the fallback is said
 #   I5  firewalld running with no active zone: the default zone, said
-#   D1  the uninstaller removes it from the recorded zones only (runtime and saved); a recorded zone closed by hand is said and left; a zone with its
-#       own 4247 entry SD did not add is untouched; the 4247 lines leave the record and the 22/tcp lines stay; the note gets "zones: public"
+#   D1  configuration KEPT (S.336, owner 3 Dec 2026: "all settings should be kept on all four versions when keep is chosen"): the rule stays in the
+#       recorded zones it is in, said; a recorded zone closed by hand is said and left; the record keeps its lines; the note gets "zones: public"
+#   D1d configuration deleted: removed from the recorded zones only (runtime and saved); a zone with its own 4247 entry SD did not add is untouched;
+#       the 4247 lines leave the record and the 22/tcp lines stay
+#   U2, U2d  (ufw) SD's plain rule: kept with the configuration, removed with it
 #   D2  no record at all (an install before S.333): the default zone's exact entry is removed, as before
 #   K1  API-KEEP reads the "zones:" line: api_zones_kept=y and the zones; a note with no such line leaves every active zone (api_zones_kept unset)
 #   K2, K3, U1, U2  the same for ufw, narrowed by ADDRESS (owner, 3 Dec 2026: the narrowing "available and documented ... for each of the four
@@ -106,10 +109,18 @@ echo "port 4247/tcp" > "$T/fw/perm/work"; echo "port 4247/tcp" > "$T/fw/rt/work"
 printf '# header\n4247/tcp public\n4247/tcp home\n22/tcp public\n' > "$REC"
 echo open > "$T/home/api-access.saved"
 o=$(run_del no)
-row "D1 removed from the recorded zones only; home (closed by hand) said and left; work's own entry untouched; 22/tcp kept in the record; note says zones: public" \
+# 3 Dec 26 (S.336, owner: "all settings should be kept on all four versions when keep is chosen"): with the configuration kept the rule and its record stay.
+row "D1 configuration kept: the rule STAYS in the recorded zone it is in (Kept: said), home (closed by hand) said and left, work's own entry untouched, the record keeps its 4247 lines; note says zones: public" \
+    "$(has perm public 'port 4247/tcp' && has rt public 'port 4247/tcp' && has perm work 'port 4247/tcp' && has rt work 'port 4247/tcp' \
+       && grep -qx '4247/tcp public' "$REC" && grep -qx '22/tcp public' "$REC" && [ "$(sed -n 2p "$T/home/api-access.saved")" = "zones: public" ] \
+       && [[ "$o" == *"Kept: the firewall rule for the SD API (firewalld port 4247/tcp, zone public)"* && "$o" == *"zone home no longer allowed"* && "$o" == *REACHED-END* ]] && echo 0 || echo 1)" "$o"
+fw_reset running public "public home work"
+echo "port 4247/tcp" > "$T/fw/perm/public"; echo "port 4247/tcp" > "$T/fw/rt/public"; echo "port 4247/tcp" > "$T/fw/perm/work"; echo "port 4247/tcp" > "$T/fw/rt/work"
+printf '# header\n4247/tcp public\n4247/tcp home\n22/tcp public\n' > "$REC"; rm -f "$T/home/api-access.saved"
+o=$(run_del yes)
+row "D1d configuration deleted: removed from the recorded zones only (runtime and saved); work's own entry untouched; the 4247 lines leave the record, 22/tcp stays" \
     "$(! has perm public 'port 4247/tcp' && ! has rt public 'port 4247/tcp' && has perm work 'port 4247/tcp' && has rt work 'port 4247/tcp' \
-       && ! grep -q '^4247/tcp' "$REC" && grep -qx '22/tcp public' "$REC" && [ "$(sed -n 2p "$T/home/api-access.saved")" = "zones: public" ] \
-       && [[ "$o" == *"zone home no longer allowed"* && "$o" == *REACHED-END* ]] && echo 0 || echo 1)" "$o"
+       && ! grep -q '^4247/tcp' "$REC" && grep -qx '22/tcp public' "$REC" && [[ "$o" == *"Removed the firewall rule for the SD API (firewalld port 4247/tcp, zone public)"* && "$o" == *REACHED-END* ]] && echo 0 || echo 1)" "$o"
 # D2
 fw_reset running public "public"; echo "port 4247/tcp" > "$T/fw/perm/public"; rm -f "$T/home/api-access.saved"
 o=$(run_del yes)
@@ -148,8 +159,11 @@ printf 'open\n' > "$T/home/api-access.saved"; o=$(run_ufwdel no "ufw allow from 
 row "U1 (ufw) narrowed by the administrator, configuration kept, API open: the note gets 'ufw: narrowed'; no rule of his is removed" \
     "$([ "$(sed -n 2p "$T/home/api-access.saved")" = "ufw: narrowed" ] && [[ "$o" != *"Removed the firewall rule"* && "$o" == *REACHED-END* ]] && echo 0 || echo 1)" "$o"
 printf 'open\n' > "$T/home/api-access.saved"; o=$(run_ufwdel no "ufw allow 4247/tcp")
-row "U2 (ufw) SD's plain rule there: removed, and no 'narrowed' line" \
-    "$([ "$(sed -n 2p "$T/home/api-access.saved")" = "" ] && [[ "$o" == *"Removed the firewall rule for the SD API (ufw allow 4247/tcp)"* ]] && echo 0 || echo 1)" "$o"
+row "U2 (ufw) SD's plain rule there, configuration kept (S.336): KEPT, not deleted, and no 'narrowed' line" \
+    "$([ "$(sed -n 2p "$T/home/api-access.saved")" = "" ] && [[ "$o" == *"Kept: the firewall rule for the SD API (ufw allow 4247/tcp)"* && "$o" != *DELETED-PLAIN* ]] && echo 0 || echo 1)" "$o"
+rm -f "$T/home/api-access.saved"; o=$(run_ufwdel yes "ufw allow 4247/tcp")
+row "U2d (ufw) SD's plain rule there, configuration deleted: removed" \
+    "$([[ "$o" == *"Removed the firewall rule for the SD API (ufw allow 4247/tcp)"* && "$o" != *"Kept:"* ]] && echo 0 || echo 1)" "$o"
 fi
 
 echo "test-install-fwzones: $pass passed, $fail failed"

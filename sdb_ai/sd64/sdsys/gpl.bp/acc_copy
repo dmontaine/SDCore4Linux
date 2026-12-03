@@ -3,6 +3,7 @@
 * Copyright (c) Donald Montaine
 *
 * START-HISTORY:
+* 03 Dec 26 dm S.329 (owner, 3 Dec 2026): the undo file is closed to all but sdsys (chmod -R go-rwx) before replace writes the old record; a failure replaces nothing.
 * 02 Dec 26 dm S.320 New (account-work-spec B3, Windows leading; owner, 2 Dec 2026: "Yes the ability to copy between accounts needs to be added").
 *              Shared by COPY.TO.ACCOUNT and the master files page's T key.
 * 03 Dec 26 dm S.331 (agreed with SD Core for Windows, its d1697800): a file or program name with a comma is refused, as run.in refuses it.
@@ -326,6 +327,18 @@ keep.old:
          why = 'the undo file ' : UNDOF : ' cannot be made, so nothing was replaced'
          return
       end
+   end
+*  03 Dec 26 S.329 (owner, 3 Dec 2026: undo files "only by the administrator on both Linux and Windows"): closed to every Linux user but its owner,
+*  sdsys, before anything is written in it, as the master files page does (tool_entries private.undo); a failure replaces nothing.
+   up.path = fileinfo(uf, FL$PATH)
+*  owner, 3 Dec 2026: "only sdsys should be able to read those files not every administrator" - so every file in it must also be sdsys's own
+   up.cmd = "chmod -R go-rwx -- '" : up.path : "' 2>&1 && { test -z " : '"$(find ' : "'" : up.path : "'"
+   up.cmd = up.cmd : ' ! -user "$(id -u)" -print -quit)" || { echo a file in it is not owned by the session user, sdsys; false; }; }'   ;* an SDSYS session runs as sdsys
+   os.execute up.cmd capturing up.out
+   if os.error() # 0 then
+      close uf
+      why = 'the undo file ' : UNDOF : ' could not be made readable by the administrator only (' : trim(up.out<1>)[1, 80] : '), so nothing was replaced'
+      return
    end
    clearfile uf
    uhdr = 'entries-undo' : @fm : date() : @fm : time() : @fm : @logname : @fm : 'copy.to.account ' : facc : ' ' : fname : ' ' : id : ' ' : tacc : ' replace' : @fm : 1 : @fm : 'done'

@@ -1301,9 +1301,9 @@ def section_e12():
     p.h.typed("zwdel\r", idle=1.5)
     box = d_and_confirm(p)
     st_del = norm(p.st())
-    arow("E12m", "D on zwdel (built and catalogued in ze1): the box names the program in ze1's bp and its compiled program, and says a catalogue entry is left; Run alone "
-         "deletes both: the status line says so", "delete zwdel from the program file bp of ze1" in box and "compiled program zwdel" in box and "catalog entry" in box
-         and "deleted zwdel from the program file bp of ze1 and its compiled program" in st_del, repr((box[box.find("delete zwdel"):][:500], st_del)))
+    arow("E12m", "D on zwdel (built and catalogued in ze1): the box names the program in ze1's bp, its compiled program and (S.339) its private catalog entry; Run alone "
+         "deletes all three: the status line says so", "delete zwdel from the program file bp of ze1" in box and "compiled program zwdel" in box and "private catalog entry zwdel" in box
+         and "deleted zwdel from the program file bp of ze1 and its compiled program; catalog: private" in st_del, repr((box[box.find("delete zwdel"):][:500], st_del)))
     p.key("/", 1.0)
     p.h.typed("zwob\r", idle=1.5)
     rows_ob = p.text()
@@ -1327,10 +1327,11 @@ def section_e12():
     arow("E12r", "D on ze2's zpother through ze1's pointer ze2.bp (marked >) is refused with no box: the program file 'lies outside ze1'", "lies outside ze1" in st_po and not boxed_po,
          repr((st_po, boxed_po)))
     p.quit()
-    arow("E12s", "the disk: zwdel's source and its object in ze1's bp.out are gone (both there before), its private catalogue entry is LEFT (the account's); zwob's source in ze1 and the "
+    # 3 Dec 26 (S.339, owner: "deleting a program should always delete the catalog entry and compiled code"): the private entry goes with it now
+    arow("E12s", "the disk: zwdel's source, its object in ze1's bp.out and its private catalogue entry are gone (all there before); zwob's source in ze1 and the "
          "file of that name in ze2's bp.out are as they were",
          del_src0 is not None and del_obj0 and zw_read("ze1", "bp", "zwdel") is None and not os.path.exists(os.path.join(obj1, "zwdel"))
-         and del_cat0 and in_cat(os.path.join(apath("ze1"), "cat"), "zwdel")
+         and del_cat0 and not in_cat(os.path.join(apath("ze1"), "cat"), "zwdel")
          and zw_read("ze1", "zeob.bp", "zwob") is not None and (zw_read("ze2", "bp.out", "zwob") or "").startswith("PLANTED"),
          repr((del_src0 is not None, del_obj0, del_cat0, zw_read("ze1", "bp", "zwdel"), os.path.exists(os.path.join(obj1, "zwdel")), in_cat(os.path.join(apath("ze1"), "cat"), "zwdel"))))
 

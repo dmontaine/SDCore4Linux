@@ -3390,9 +3390,9 @@ elif [ "$allow_ssh" = "y" ]; then
     # 03 Dec 26 S.334 (audit D3): a reinstall after an uninstall finds SD's own loopback drop-in still there (the uninstaller keeps it with the server), so
     #           sshd stayed on 127.0.0.1 and ::1 while the summary said ENABLED.  The drop-in is SD's file, so taking it out reconfigures nothing of the
     #           administrator's; --not-local-only reads sshd -T back and fails when sshd would still listen on loopback alone.
-    if sudo test -f /etc/ssh/sshd_config.d/zz-sd-local-only.conf; then
-        if sudo /usr/local/sbin/ssh-forcecommand --not-local-only; then ssh_unbound=y; else ssh_unbound=failed; fi
-    fi
+    # 03 Dec 26 S.334 (Windows' 453): asked whether or not SD's file is there - with none it changes nothing and only reads sshd -T back, so a
+    #           server held on loopback by its own ListenAddress is said NOT ENABLED too, not ENABLED.
+    if sudo /usr/local/sbin/ssh-forcecommand --not-local-only; then ssh_unbound=y; else ssh_unbound=failed; fi
     # 03 Dec 26 S.334 (audit D6): a rule that could not be added was swallowed and the summary still said it was added (the API's twin was S.292).
     ssh_fw_added=n
     if [ "$fw_tool" != none ]; then
@@ -3796,7 +3796,7 @@ if [ "${api_fw_failed:-n}" = y ]; then
 fi
 # 03 Dec 26 S.334 (audit D3, D6): the ssh twins of the API's block above.
 if [ "${ssh_unbound:-n}" = failed ]; then
-    printf '\n\033[1;31mWARNING: SSH STILL LISTENS ON THIS COMPUTER ONLY; OTHER COMPUTERS CANNOT SIGN IN. To allow them, in SD Core as an administrator:\n\n    remote.ssh on\n\033[0m\n'
+    printf '\n\033[1;31mWARNING: SSH STILL LISTENS ON THIS COMPUTER ONLY; OTHER COMPUTERS CANNOT SIGN IN. A ListenAddress in /etc/ssh/sshd_config\nor /etc/ssh/sshd_config.d/ names only 127.0.0.1 or ::1 (see the message above). Change it, then in SD Core as an administrator:\n\n    remote.ssh on\n\033[0m\n'
 elif [ "${ssh_fw_failed:-n}" = y ]; then
     printf '\n\033[1;31mWARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH SSH ON PORT 22. To allow it, in SD Core as an administrator:\n\n    remote.ssh on\n\033[0m\n'
 fi

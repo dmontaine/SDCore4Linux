@@ -8,6 +8,10 @@
 #   rev 2.0  Mar 15 2026 mab - echo -e to printf
 #   - prior history suppressed
 #
+#   03 Dec 2026 dm - S.336 (owner, 3 Dec 2026: "all settings should be kept on all four versions when keep is chosen"): with the
+#   configuration kept, SD's firewall rule for the API (ufw, or firewalld in each recorded zone) and the zone record stay; they go only
+#   with the configuration.  The note still carries open / off and the zones, so the next install changes nothing that is there.
+#
 #   03 Dec 2026 dm - S.337: /etc/sdcore/sshd-by-sd (SD installed the ssh server) is kept with the server and said.
 #
 #   03 Dec 2026 dm - S.333: firewalld's API rule comes out of exactly the zones /etc/sdcore/fw-zones records
@@ -536,7 +540,12 @@ if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then
     ufw_plain_was=n
     if sudo ufw show added 2>/dev/null | grep -q -E '^ufw allow 4247/tcp$'; then
         ufw_plain_was=y
-        sudo ufw delete allow 4247/tcp >/dev/null && echo "Removed the firewall rule for the SD API (ufw allow 4247/tcp)."
+        # 03 Dec 26  S.336 (owner, 3 Dec 2026: "all settings should be kept on all four versions when keep is chosen"): the rule goes only with the configuration.
+        if [ "$conf_deleted" = yes ]; then
+            sudo ufw delete allow 4247/tcp >/dev/null && echo "Removed the firewall rule for the SD API (ufw allow 4247/tcp)."
+        else
+            echo "Kept: the firewall rule for the SD API (ufw allow 4247/tcp), with the configuration."
+        fi
     fi
     if [ "$ufw_plain_was" = n ] && [ "$conf_deleted" = no ] && [ "$(sudo head -1 "$acct_path/api-access.saved" 2>/dev/null | tr -d '[:space:]' || true)" = open ]; then
         echo "ufw: narrowed" | sudo tee -a "$acct_path/api-access.saved" > /dev/null || true
@@ -575,23 +584,28 @@ if command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/
         api_zones_were=""
         if [ "$fwd_live" -eq 1 ]; then fwd_zsaved() { sudo firewall-cmd --permanent --zone="$1" "${@:2}"; }
         else fwd_zsaved() { sudo firewall-offline-cmd --zone="$1" "${@:2}"; }; fi
+        # 03 Dec 26  S.336 (owner, 3 Dec 2026: "all settings should be kept on all four versions when keep is chosen"): with the configuration kept the
+        #            rule stays in every zone it is in, and so do the record's lines; only the note of those zones is written, for the next install.
         for z in $(sudo awk '$1 == "4247/tcp" && NF == 2 { print $2 }' "$fwd_rec" 2>/dev/null || true); do
             case "$z" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
-            if [ "$fwd_live" -eq 1 ] && sudo firewall-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- 4247/tcp; then
-                sudo firewall-cmd -q --zone="$z" --remove-port=4247/tcp || true
-            fi
             if fwd_zsaved "$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- 4247/tcp; then
                 api_zones_were="$api_zones_were $z"
+                if [ "$conf_deleted" = no ]; then echo "Kept: the firewall rule for the SD API (firewalld port 4247/tcp, zone $z), with the configuration."; continue; fi
+                if [ "$fwd_live" -eq 1 ] && sudo firewall-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- 4247/tcp; then
+                    sudo firewall-cmd -q --zone="$z" --remove-port=4247/tcp || true
+                fi
                 fwd_zsaved "$z" --remove-port=4247/tcp > /dev/null && echo "Removed the firewall rule for the SD API (firewalld port 4247/tcp, zone $z)."
             else
                 echo "The firewalld zone $z no longer allowed 4247/tcp (closed by hand); left so."
             fi
         done
-        sudo sed -i '/^4247\/tcp /d' "$fwd_rec" || true
+        if [ "$conf_deleted" = yes ]; then sudo sed -i '/^4247\/tcp /d' "$fwd_rec" || true; fi
         if [ "$conf_deleted" = no ] && [ "$(sudo head -1 "$acct_path/api-access.saved" 2>/dev/null | tr -d '[:space:]' || true)" = open ]; then
             echo "zones:$api_zones_were" | sudo tee -a "$acct_path/api-access.saved" > /dev/null || true
         fi
         if ! sudo grep -qv '^#' "$fwd_rec"; then sudo rm -f "$fwd_rec"; fi
+    elif fwd_rule 4247/tcp && [ "$conf_deleted" = no ]; then
+        echo "Kept: the firewall rule for the SD API (firewalld port 4247/tcp), with the configuration."
     elif fwd_rule 4247/tcp; then
         fwd_saved --remove-port=4247/tcp >/dev/null && echo "Removed the firewall rule for the SD API (firewalld port 4247/tcp)."
         if [ "$fwd_live" -eq 1 ]; then sudo firewall-cmd -q --reload; fi

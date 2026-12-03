@@ -1,6 +1,52 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  DELETING A PROGRAM DELETES ITS COMPILED CODE AND CATALOG ENTRIES TOO.
+
+             What        - DELETE of a record in a program file (bp, *.bp, or one with a .out file beside it), and
+                           ALL there, also deletes its compiled program in the .out file (13051), the local catalog
+                           entries in the VOC naming it (3040) and the private catalog entry of its name (3042).  A
+                           program in the global catalog is refused to anyone but the administrator (13052), before
+                           anything is deleted; the administrator's delete removes the global entry too (3038).  The
+                           master files page's D does the same, naming each entry in its box; its audit line adds
+                           catalog=.
+             Why         - The owner, 3 Dec 2026: "deleting a program should always delete the catalog entry and
+                           compiled code", "and the voc entry if there is one"; "users can not remove a globally
+                           cataloged program".  Built in SD Core for Windows first, on his word.
+             Does NOT    - Touch a catalog entry of another name that runs the same program, or another account's
+                           local entry.  Not yet seen on an install.
+
+3 Dec 26  DELETE.FILE NO LONGER DELETES THE FILES AN ACCOUNT NEEDS.
+
+             What        - bp, bp.out, $hold and $savedlists, data and dictionary, are refused as voc and $acc
+                           are, by name or when another VOC entry points at them; nothing is deleted, and message
+                           6132 now reads "Cannot delete %1: the account needs it, so it is deleted only with the
+                           account".
+             Why         - The owner, 3 Dec 2026: "The files essential to an accounts operation (BP included)
+                           should can not be deleted unless the whole account is deleted".  Built in SD Core for
+                           Windows first, on his word.
+             Does NOT    - Change delete.account, which removes them with the account, or delete a record in them.
+                           Not yet seen on an install.
+
+3 Dec 26  UNDO FILES ARE READABLE BY SDSYS ONLY; A KEPT UNINSTALL KEEPS THE API'S FIREWALL RULE.
+
+             What        - &entries.undo& (the master files page's global change and copy.to.account replace,
+                           holding other accounts' records) and, in SDSYS, &bulk.undo& are closed to every Linux
+                           user but sdsys each time a change opens them, and every file in them must be sdsys's
+                           own; &bulk.undo& in another account is closed to everyone outside that account.
+                           A file made before this is closed too; a chmod that fails refuses the change.
+                         - An uninstall that keeps the configuration now leaves the API's firewall rule (ufw, or
+                           each firewalld zone it is in) and SD's zone record as they are; they go only with the
+                           configuration.
+                         - remote.ssh on, and the installer's "local and remote ssh access", now also refuse to
+                           report ssh open when sshd's own ListenAddress keeps it on 127.0.0.1 or ::1 alone.
+             Why         - The undo files were readable by every local user (owner, 3 Dec 2026: "only sdsys
+                           should be able to read those files not every administrator").  "All settings should be kept on all four
+                           versions when keep is chosen" (owner, 3 Dec 2026): the rule was removed and put back.
+                           The ListenAddress case was found by SD Core for Windows (its 453).
+             Does NOT    - Change what an undo file holds, or an sshd_config the administrator wrote (SD reports
+                           it; it does not edit it).  Not yet seen on an install.
+
 3 Dec 26  THE INSTALLER'S "LOCAL AND REMOTE SSH" NO LONGER REPORTS SSH OPEN WHEN IT IS NOT.
 
              What        - A reinstall after an uninstall finds SD's local-only file for the ssh server still there

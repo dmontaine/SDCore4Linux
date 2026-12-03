@@ -105,7 +105,10 @@ def checks(src, voc, helps):
                   "call !acc_copy(ea, cfn, eid, cto, (cres = 'exists'), cres, cwhy, ccomp, ccout)",
                   # 2 Dec 26 (S.321, B4): a program E, N or G wrote is given to its account (!acc_own: chown through the root helper, or group write)
                   "if ospath(hpath, OS$EXISTS) then call !acc_own(ea, hpath, hn.own, h.own.err)",
-                  "if gkd = 3 then call !acc_own(ea, rp : @ds : ospath(eid, OS$MAPPED.NAME), gn.own, g.own.err)")
+                  "if gkd = 3 then call !acc_own(ea, rp : @ds : ospath(eid, OS$MAPPED.NAME), gn.own, g.own.err)",
+                  # 3 Dec 26 (S.329, owner: "only sdsys should be able to read those files not every administrator"): private.undo's one OS
+                  # command, chmod -R go-rwx on the undo file and the check that sdsys owns every file in it
+                  "os.execute up.cmd capturing up.out")
     forbidden = [(n, s) for n, s in forbidden if s not in GC_ALLOWED]
     writes = [s for n, s in lines if re.search(r"(^|[\s;(])write\s", unquote(s) + " ")]
     deletes = [s for n, s in lines if re.search(r"(^|[\s;(])delete\s", unquote(s) + " ")]
@@ -119,19 +122,24 @@ def checks(src, voc, helps):
        not forbidden and writes == ["write qrec on svf, qn on error", "write ghdr on uf, 'last' on error", "write ghdr on uf, 'last' on error null",
                                     "write ea : @fm : gkw : @fm : (if efl = '' then 'voc' else efl) : @fm : eid : @fm : digest(gnew, 0, 'MD5') : @fm : grec on uf, gun on error",
                                     "write ur2 on uf, un.i on error null", "write uh on uf, 'last' on error null"]
-       and deletes == ["delete svf, sw.id", "delete svf, qn", "delete tf, eid on error delok = @false", "delete dof, doid on error dores = 'failed'", "delete uf, gun"]
+       # 3 Dec 26 (S.339, Windows' 456): cat.drop's three - the account's local catalogue VOC entries, its private entry, the global entry
+       and deletes == ["delete svf, sw.id", "delete svf, qn", "delete tf, eid on error delok = @false", "delete dof, doid on error dores = 'failed'",
+                       "delete dcv, dcat.local<dcli> on error null", "delete dcf, dcn on error null", "delete dcf, dcn on error null", "delete uf, gun"]
        and execs == ["execute csent capturing cout", "execute dbsent", "execute sent", "execute MKUNDO trapping aborts capturing mkout"]
        and len([s for n, s in lines if re.search(r"(^|[\s;(])writeu\s", unquote(s) + " ")]) == 2,
        "%s %s %s %s" % (forbidden[:3], writes, deletes, execs))
     opens = [s for n, s in lines if re.search(r"\bopenpath\b", s)]
     kinds = sorted(set("register" if "@sdsys:@ds:'accounts'" in s else ("voc" if re.search(r"(apath<[a-z0-9]+>|ap\.f) ?:@ds ?: ?'voc'", s.replace(" : ", ":")) else ("dict" if re.match(r"openpath dp to df2? then", s)
                        else ("prog" if re.match(r"openpath (op2 to ofv|pp to pfv|pp2 to pf2) then", s) or s == "openpath dop to dof else return"
-                             else ("global" if s == "openpath tp to gf else" else s)))) for s in opens))
+                             else ("global" if s == "openpath tp to gf else"
+                                   else ("catalog" if s in ("openpath @sdsys : @ds : 'gcat' to dcf then", "openpath dcpn to dcf then", "openpath dcat.ppath to dcf then")
+                                         else s))))) for s in opens))
     ck("T5 the only files it opens by pathname are the register, an account's VOC by the pathname the register gives and, by a path of one of that VOC's file pointers, a dictionary, a program "
        "file or the .out file beside it (thirteen opens: the list; the VOC, the dictionaries, the .out file and the program files in collect.account; the entry under the cursor in the VOC, in "
        "a dictionary and in a program file; the register and the account's VOC again in edit.record, for E and N; and D's .out file of a program, M6a); the other opens are SDSYS's own VOC (the pointer) and the file "
        "that pointer leads to, which is judged before the IDE is given it",
-       kinds == ["dict", "global", "prog", "register", "voc"] and len(opens) == 17 and txt.count("close ") >= 17      # G (3 Nov 26): the register and the VOC again in gc.account / gc.file, and the file gc.file judged (T25); 2 Dec 26 (S.320): T reads the VOC entry it shows in its box
+       # 3 Dec 26 (S.339): D of a program opens the account's VOC, its private catalogue and the global catalogue in cat.judge and again in cat.drop (six more)
+       kinds == ["catalog", "dict", "global", "prog", "register", "voc"] and len(opens) == 23 and txt.count("close ") >= 23      # G (3 Nov 26): the register and the VOC again in gc.account / gc.file, and the file gc.file judged (T25); 2 Dec 26 (S.320): T reads the VOC entry it shows in its box
        and len(re.findall(r"^open 'voc' to svf else$", txt, re.M)) == 1 and len(re.findall(r"^open 'voc' to svf then$", txt, re.M)) == 2
        and len(re.findall(r"^open dfl, qn to tf else$", txt, re.M)) == 1, "%s %d" % (kinds, len(opens)))
     cap = "\n".join(s for n, s in section(lines, "collect.account:", "dclassify:"))
@@ -286,18 +294,22 @@ def checks(src, voc, helps):
     ck("T21 D OF A PROGRAM (M6a): edit.record reads the account's VOC record <file>.out again at the keypress (D's object, found by NAME); delete.reached asks object.judge AFTER the "
        "update lock and BEFORE the box, and a refusal gives the pointer back and deletes nothing; object.judge takes the .out file the VOC names (tokens expanded, made the account's) "
        "else the one beside the program file, judges it by the POINTER RULE (K$PATH.IN) BEFORE it opens it, then judges what it opened and the object's own file (lower-case id) "
-       "before it reads it; the object is deleted only after the program's delete worked, through that file; 'master delete ... kind=bp ... object=' is written after; the box says "
-       "a catalogue entry is left (no run.in, no DECATALOG, no DELETE.CATALOG is run)",
+       "before it reads it; the object is deleted only after the program's delete worked, through that file; 'master delete ... kind=bp ... object=' is written after; "
+       "3 Dec 26 S.339 (Windows' 456): cat.judge, before the box, finds the account's local catalogue VOC entries naming the object, the private entry and the global entry of its "
+       "name, the box names them, and cat.drop deletes them after the program, the audit line saying catalog= (no run.in, no DECATALOG, no DELETE.CATALOG is run)",
        "if isprog then read dorr from rvf, efl : '.out' else dorr = ''" in er and er.find("read dorr from rvf") < er.find("close rvf")
        and 0 <= at3("readu dold from tf, eid locked") < at3("gosub object.judge") < at3("call $tk_confirm(dsent, dlines, '', res, cmsg, sysmsg(11953))")
-       and "dohave = 0\nif isprog then\ngosub object.judge\nif not(dook) then\nclose tf\ngosub drop.pointer\nreturn\nend" in dro
+       and "dohave = 0\ndcat.local = '' ; dcat.priv = 0 ; dcat.glob = 0 ; dcat.ppath = '' ; dcat.n = 0\nif isprog then\ngosub object.judge\nif not(dook) then\nclose tf\ngosub drop.pointer\nreturn\nend\ngosub cat.judge" in dro
        and "dop = parse.pathname.tokens(trim(dorr<2>))" in oj and "if dop[1, 1] # '/' then dop = ap.f : @ds : dop" in oj and "dop = tp : '.out'" in oj
        and "doid = downcase(eid)" in oj
        and 0 <= at4("if not(kernel(K$PATH.IN, ap.f : @fm : dop)) then") < at4("openpath dop to dof else return") < at4("dorp = fileinfo(dof, FL$PATH)")
        < at4("do.in = kernel(K$PATH.IN, ap.f : @fm : dorp)") < at4("if do.in then do.in = kernel(K$PATH.IN, ap.f : @fm : dorp : @ds : doid)") < at4("if not(do.in) then") < at4("read dox from dof, doid")
        and "if fileinfo(dof, FL$TYPE) # FL$TYPE.DIR then" in oj
        and 0 <= at3("delete tf, eid on error delok = @false") < at3("if delok then\ndores = 'deleted'\ndelete dof, doid on error dores = 'failed'") < at3("' object=' : dores")
-       and "dkind = 'bp'" in dro and "A catalog entry of the program is left" in dro
+       and "dkind = 'bp'" in dro and "A catalog entry of the program is left" not in dro
+       and 0 <= at3("gosub cat.judge") < at3("call $tk_confirm(dsent, dlines, '', res, cmsg, sysmsg(11953))") < at3("delete tf, eid on error delok = @false") < at3("if isprog then gosub cat.drop") < at3("' catalog=' : ")
+       and "if dcp = dcobj then dcat.local<-1> = dcid" in dro and "readv dcz from dcf, dcn, 0 then dcat.glob = 1" in dro
+       and "if dcat.glob then" in dro and "delete dcf, dcn on error null" in dro and "if dcat.local # '' then dlines<-1> = " in dro
        and not re.search(r"run\.in|decatalog|delete\.catalog'", unquote(oj + "\n" + dro)),
        "oj %d dro %d" % (len(oj), len(dro)))
     ibk = "\n".join(s for n, s in section(ide, "bk.arm:", "bk.take:"))
@@ -563,7 +575,7 @@ MUTANTS = [
     ("the .out the VOC names is not read", "src", "      if isprog then read dorr from rvf, efl : '.out' else dorr = ''", "      dorr = ''"),
     ("the object's id keeps the case", "src", "   doid = downcase(eid)\n", "   doid = eid\n"),
     ("a program's delete is audited as a dictionary item", "src", "      dkind = 'bp'\n", "      dkind = 'dict'\n"),
-    ("the catalog entry is not mentioned", "src", "A catalog entry of the program is left", "The program goes"),
+    ("the catalog entry is not found before the box", "src", "      gosub cat.judge                                           ;* 03 Dec 26 S.339", "      null                                           ;* 03 Dec 26 S.339"),
     ("D of a program runs DECATALOG", "src", "   dores = 'none'\n", "   dores = 'none'\n   execute 'run.in ' : ea : ' decatalog ' : eid capturing dcx\n"),
     # M6a T22: the editor's breakpoints handed to a debugger run through run.in
     ("a master tab's debug arms nothing", "ide", "         gosub bk.arm\n         bk.first = @false\n         gosub leave.screen\n         execute 'run.in '",
@@ -638,9 +650,14 @@ MUTANTS = [
     ("tool.entries tells the person to Tab", "src", "PgUp and PgDn a page.  F6 changes box.  Enter in Accounts", "PgUp and PgDn a page.  Tab changes box.  Enter in Accounts"),
     ("tool.jobs tells the person to Tab", "jobs", "PgUp and PgDn a page.  F6 changes box.  Enter in Commands", "PgUp and PgDn a page.  Tab changes box.  Enter in Commands"),
     ("tool.sessions tells the person to Tab", "sessions", "F6 changes to the locks.", "Tab changes to the locks."),
+    # 3 Dec 26 (S.339, Windows' 456): D of a program finds its catalogue entries; appended so the numbers above stay true; --from=M_339 runs them
+    ("the global entry is never looked for", "src", "      readv dcz from dcf, dcn, 0 then dcat.glob = 1\n", "      dcat.glob = 0\n"),
+    ("a local entry naming the object is not found", "src", "               if dcp = dcobj then dcat.local<-1> = dcid\n", "               null\n"),
+    ("the catalog is not cleaned after the program", "src", "   if isprog then gosub cat.drop", "   null"),
 ]
 M_FIELD1 = 125
-M_TAB = len(MUTANTS) - 3                     # --from=M_TAB runs the three of S.243
+M_TAB = len(MUTANTS) - 6                     # --from=M_TAB runs the three of S.243
+M_339 = len(MUTANTS) - 3                     # --from=M_339 runs the three of S.339
 M_RELOG = 86
 M_GLOBAL = 96
 

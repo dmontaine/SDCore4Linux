@@ -3,6 +3,8 @@
 # ssh-forcecommand.sh - the ssh half of the SD boundary for SD Core for Linux.
 #
 # START-HISTORY:
+# 03 Dec 26 dm S.334 (Windows' 453): --not-local-only reads sshd -T back when SD's local-only file is absent too, and fails when the administrator's own
+#              ListenAddress keeps sshd on loopback alone (it changes nothing there); remote.ssh on and the installer's "local and remote" then say so.
 # 03 Dec 26 dm S.337 (comments only): --local-only is also what remote.ssh off runs for an ssh server SD installed (Windows' 439, audit D8).
 # 03 Dec 26 dm S.332 (audit D1): --not-local-only reads the result back from sshd -T and fails when sshd would still listen on loopback alone, so remote.ssh
 #           on (which now also runs where no firewall is active) never reports a door opened that is not.
@@ -989,12 +991,14 @@ case $MODE in
     fi
     if [[ ! -f $LOCAL_ONLY_FILE ]]; then
       say "no local-only file ($LOCAL_ONLY_FILE); nothing to take out"
-      exit 0
+    else
+      rm -f -- "$LOCAL_ONLY_FILE"
+      [[ -f $LOCAL_ONLY_FILE ]] && fail "$LOCAL_ONLY_FILE is still there after the removal"
+      say "REMOVED - $LOCAL_ONLY_FILE; sshd listens on the addresses the rest of its configuration names"
+      production && restart_listener
     fi
-    rm -f -- "$LOCAL_ONLY_FILE"
-    [[ -f $LOCAL_ONLY_FILE ]] && fail "$LOCAL_ONLY_FILE is still there after the removal"
-    say "REMOVED - $LOCAL_ONLY_FILE; sshd listens on the addresses the rest of its configuration names"
-    production && restart_listener
+    # 3 Dec 26 S.334 (Windows' 453): read back with no file of SD's too - an sshd held on loopback by its own ListenAddress made remote.ssh on and
+    # the installer's "local and remote" report ON while nothing outside could connect.  Nothing is changed here; the caller reports it.
     # 3 Dec 26 S.332: read the result back from sshd -T, as --local-only does: a remote.ssh on that leaves sshd on loopback alone has opened nothing.
     if sshd=$(find_sshd); then
       if addrs=$(listen_addrs "$sshd"); then

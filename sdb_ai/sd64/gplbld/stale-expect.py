@@ -12,6 +12,9 @@
 #              statement' had kept a removed wording alive); and a suite literal SHORTER than a removed text, regex escapes taken out, is found inside
 #              it.  Together they found 21 more stale lines in 12 suites.  A line that says "stale-ok" (a comment) is not read: a check that a
 #              removed text is gone, or a string that is not SD's output (a PATH default), names the old wording on purpose (S.187).
+# 3 Dec 26 dm  The build tree's BASIC fixtures (gplbld/*.bp, compiled into the sandbox by the suites) count as SD's text: S.338 moved tool_tktest to
+#              gplbld/tktest.bp and 75 of 77 flags were its wording, still printed.  A deleted file's pieces are named by its own path (the "+++ /dev/null"
+#              header had left them under the file before it).
 # END-HISTORY
 #
 # WHAT IT DOES.  The text SD prints is in sdsys/messages/*, sdsys/helptext/*, the string literals of sdsys/gpl.bp/* and of gplsrc/*.c.  From the change
@@ -80,6 +83,10 @@ def removed_pieces(diff):
     out = {}
     path = ""
     for line in diff.split("\n"):
+        # a deleted file's header is "--- a/PATH" then "+++ /dev/null": take the name from the --- line, or the pieces are told as the previous file's
+        if line.startswith("--- a/"):
+            path = line[6:]
+            continue
         if line.startswith("+++ b/"):
             path = line[6:]
             continue
@@ -115,6 +122,13 @@ def corpus():
                 elif sub == "gplsrc":
                     txt = "\n".join(x for ln in txt.split("\n") for x in literals_c(ln)) if nm.endswith((".c", ".h")) else ""
                 parts.append(txt)
+    # the build tree's own BASIC fixtures (gplbld/*.bp), which suites compile into the sandbox: their wording is printed there (S.338 moved
+    # tool_tktest to gplbld/tktest.bp, and its text then read as gone)
+    for nm in sorted(os.listdir(HERE)):
+        f = os.path.join(HERE, nm)
+        if nm.endswith(".bp") and os.path.isfile(f):
+            with open(f, encoding="latin-1") as fh:
+                parts.append("\n".join(x for ln in fh.read().split("\n") for x in literals_basic(ln)))
     return "\n".join(parts)
 
 

@@ -28,8 +28,8 @@
 #   O8  an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says there is no ssh server
 #   O10 (3 Dec 26, S.337) SSHD-BYSD: a server this install added is recorded in /etc/sdcore/sshd-by-sd (a scratch directory here), for local and for
 #       local and remote alike; a server that was already there, and no server at all, are not recorded
-#   O11 (3 Dec 26, S.334 D3) local and remote with SD's loopback drop-in left by an earlier install (a scratch sshd_config.d here): --not-local-only is
-#       asked and the summary says ENABLED; when it fails, the summary says NOT ENABLED; with no drop-in it is never asked (O3)
+#   O11 (3 Dec 26, S.334 D3; Windows' 453) local and remote, with SD's loopback drop-in left by an earlier install or with none: --not-local-only is
+#       asked either way (it takes SD's file out, then reads sshd -T back) and the summary says ENABLED; when it fails, NOT ENABLED
 #   O12 (3 Dec 26, S.334 D6) local and remote where the rule for 22 cannot be added: the summary says it was NOT added, never "was added"
 #   P1  openssh-server is not in the required package call, and nothing in the installer removes or purges it
 #   P2  a failing openssh-server install stops the install with exit 1 and says so
@@ -87,7 +87,7 @@ if [ "${1:-}" = "--selftest" ]; then
   Y='/^# SSHD-BYSD-BEGIN/,/^# SSHD-BYSD-END/'
   mut bysd-not-recorded       "$Y s/^    if sudo mkdir -p \"\${sshd_rec%\/\*}\" \\\\$/    if false \\\\/"
   mut bysd-records-present    "$Y s/^if \[ \"\$sshd_had\" = n \] && \[ \"\$sshd_present\" = y \]; then/if [ \"\$sshd_present\" = y ]; then/"
-  mut reinstall-keeps-dropin  "$E s/^    if sudo test -f \/etc\/ssh\/sshd_config.d\/zz-sd-local-only.conf; then/    if false; then/"
+  mut unbound-not-asked       "$E s/^    if sudo \/usr\/local\/sbin\/ssh-forcecommand --not-local-only; then ssh_unbound=y;/    if true; then ssh_unbound=y;/"
   mut unbound-fail-quiet      "$E s/; else ssh_unbound=failed; fi/; else true; fi/"
   mut ssh-rule-swallowed      "$E s/^        if fw_allow 22\/tcp; then ssh_fw_added=y; else ssh_fw_failed=y; fi/        fw_allow 22\/tcp || true; ssh_fw_added=y/"
   echo "selftest: $caught of $total mutants caught, $missed missed"
@@ -191,8 +191,8 @@ row "O2 local ssh only + local API: openssh-server installed once, the boundary 
         && "$l" != *disable* && "$o" == *"ssh access: LOCAL only - the ssh server this install added listens on this computer only (127.0.0.1 and ::1)."* && "$o" == *"remote.ssh on"* \
         && "$o" != *"can still reach port 22"* && "$o" == *"API access: LOCAL only"* && "$o" != *WARNING* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 o=$(run all "3"$'\n'"3"$'\n' n); l=$(calls)
-row "O3 local and remote ssh + local and remote API: openssh-server installed, the boundary, sshd enabled at boot and 22/tcp allowed, never --local-only; the socket started; summary ENABLED and OPEN" \
-    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|"* && "$l" == *"systemctl enable --now ssh|fw_allow 22/tcp|"* && "$l" == *"systemctl start sdclient.socket|"* && "$l" != *local-only* \
+row "O3 local and remote ssh + local and remote API: openssh-server installed, the boundary, sshd enabled at boot, --not-local-only read back, 22/tcp allowed, never --local-only; the socket started; summary ENABLED and OPEN" \
+    "$([[ "$l" == "apt-get -y install openssh-server|ssh-forcecommand --install|"* && "$l" == *"systemctl enable --now ssh|ssh-forcecommand --not-local-only|fw_allow 22/tcp|"* && "$l" == *"systemctl start sdclient.socket|"* && "$l" != *"--local-only"* \
         && "$o" == *"ssh access: ENABLED"* && "$o" == *"API access: OPEN"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 o=$(run all "1"$'\n'"3"$'\n' n); l=$(calls)
 row "O4 no ssh server + local and remote API: nothing for sshd, the API started; the summary names both" \
@@ -227,9 +227,11 @@ row "O10 a server this install added is recorded in sshd-by-sd (local, and local
 # O11 / O12 (S.334 D3, D6)
 o=$(run all "2"$'\n'"1"$'\n' y y 0 0 y 0); l=$(calls)
 o2=$(run all "2"$'\n'"1"$'\n' y y 0 0 y 1); l2=$(calls)
-row "O11 local and remote with SD's loopback drop-in from an earlier install: --not-local-only asked, then the rule; ENABLED; when it fails, NOT ENABLED and never ENABLED" \
+o3=$(run all "2"$'\n'"1"$'\n' y y 0 0 n 1); l3=$(calls)
+row "O11 local and remote with SD's loopback drop-in from an earlier install: --not-local-only asked, then the rule; ENABLED; when it fails (drop-in or the administrator's own loopback ListenAddress), NOT ENABLED and never ENABLED" \
     "$([[ "$l" == *"systemctl enable --now ssh|ssh-forcecommand --not-local-only|fw_allow 22/tcp|"* && "$o" == *"ssh access: ENABLED - sshd runs at boot; a ufw allow rule for 22 was added."* \
-        && "$l2" == *"ssh-forcecommand --not-local-only|"* && "$o2" == *"ssh access: NOT ENABLED for other computers - sshd still listens on this computer only"* && "$o2" != *"ssh access: ENABLED"* ]] && echo 0 || echo 1)" "calls: $l / $l2 out: $o / $o2"
+        && "$l2" == *"ssh-forcecommand --not-local-only|"* && "$o2" == *"ssh access: NOT ENABLED for other computers - sshd still listens on this computer only"* && "$o2" != *"ssh access: ENABLED"* \
+        && "$l3" == *"ssh-forcecommand --not-local-only|"* && "$o3" == *"ssh access: NOT ENABLED for other computers"* && "$o3" != *"ssh access: ENABLED"* ]] && echo 0 || echo 1)" "calls: $l / $l2 / $l3 out: $o / $o2 / $o3"
 o=$(run all "3"$'\n'"1"$'\n' n y 0 0 n 0 1); l=$(calls)
 row "O12 local and remote where the rule for 22 cannot be added: the summary says it was NOT added, never 'was added'" \
     "$([[ "$l" == *"fw_allow 22/tcp|"* && "$o" == *"the ufw allow rule for 22 was NOT added"* && "$o" != *"rule for 22 was added"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
