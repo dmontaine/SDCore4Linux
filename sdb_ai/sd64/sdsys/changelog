@@ -1,6 +1,18 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  THE INSTALLER'S "LOCAL AND REMOTE SSH" NO LONGER REPORTS SSH OPEN WHEN IT IS NOT.
+
+             What        - A reinstall after an uninstall finds SD's local-only file for the ssh server still there
+                           (the uninstaller keeps it with the server); "local and remote ssh access" now takes it
+                           out, so sshd listens for other computers.  If sshd would still listen on this computer
+                           only, or the firewall rule for port 22 could not be added, the closing summary says so
+                           and a red warning gives remote.ssh on, as it already did for the API.
+             Why         - The summary said "ssh access: ENABLED" while sshd listened on 127.0.0.1 and ::1 only,
+                           and a rule for 22 that failed was reported as added.
+             Does NOT    - Reconfigure an ssh server that was there before SD, or remove the rule for port 22 at
+                           uninstall (the ssh server is the computer's).  Not yet measured on a real install.
+
 3 Dec 26  THE TOOLKIT'S TEST APP IS NO LONGER INSTALLED.
 
              What        - The program $tool_tktest (a test of the full-screen toolkit, never a command: it had

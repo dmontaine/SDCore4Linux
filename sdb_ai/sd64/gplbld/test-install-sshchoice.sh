@@ -28,6 +28,9 @@
 #   O8  an upgrade of a machine with no ssh server: nothing asked, nothing installed, no sshd step, the summary says there is no ssh server
 #   O10 (3 Dec 26, S.337) SSHD-BYSD: a server this install added is recorded in /etc/sdcore/sshd-by-sd (a scratch directory here), for local and for
 #       local and remote alike; a server that was already there, and no server at all, are not recorded
+#   O11 (3 Dec 26, S.334 D3) local and remote with SD's loopback drop-in left by an earlier install (a scratch sshd_config.d here): --not-local-only is
+#       asked and the summary says ENABLED; when it fails, the summary says NOT ENABLED; with no drop-in it is never asked (O3)
+#   O12 (3 Dec 26, S.334 D6) local and remote where the rule for 22 cannot be added: the summary says it was NOT added, never "was added"
 #   P1  openssh-server is not in the required package call, and nothing in the installer removes or purges it
 #   P2  a failing openssh-server install stops the install with exit 1 and says so
 #   W   sshd_installed is defined before ACCESS-ASK; ACCESS-ASK comes before the first sudo; SSH-PACKAGE after PACKAGES-END and before SSH-BOUNDARY
@@ -84,6 +87,9 @@ if [ "${1:-}" = "--selftest" ]; then
   Y='/^# SSHD-BYSD-BEGIN/,/^# SSHD-BYSD-END/'
   mut bysd-not-recorded       "$Y s/^    if sudo mkdir -p \"\${sshd_rec%\/\*}\" \\\\$/    if false \\\\/"
   mut bysd-records-present    "$Y s/^if \[ \"\$sshd_had\" = n \] && \[ \"\$sshd_present\" = y \]; then/if [ \"\$sshd_present\" = y ]; then/"
+  mut reinstall-keeps-dropin  "$E s/^    if sudo test -f \/etc\/ssh\/sshd_config.d\/zz-sd-local-only.conf; then/    if false; then/"
+  mut unbound-fail-quiet      "$E s/; else ssh_unbound=failed; fi/; else true; fi/"
+  mut ssh-rule-swallowed      "$E s/^        if fw_allow 22\/tcp; then ssh_fw_added=y; else ssh_fw_failed=y; fi/        fw_allow 22\/tcp || true; ssh_fw_added=y/"
   echo "selftest: $caught of $total mutants caught, $missed missed"
   [ "$missed" -eq 0 ]; exit $?
 fi
@@ -107,17 +113,19 @@ sub() { printf '%s' "${1//\/home\/sd\//$H/}"; }
 run() {
   local which="$1" body
   body="$(sub "$ASK")"
-  if [ "$which" = all ]; then body="$body"$'\n'"$PKG"$'\n'"${BYS//\/etc\/sdcore\//$T/etc/}"$'\n'"$BND"$'\n'"$ENA"$'\n'"$SVC"$'\n'"$SUM"; fi
-  : > "$T/log"; rm -f "$T/sshd"; [ "$3" = y ] && : > "$T/sshd"; rm -rf "$T/etc"
-  printf '%s' "$2" | OPTS="$OPTS" BLK="$body" LOG="$T/log" MARK="$T/sshd" FWACT="${4:-y}" RC_SSH="${5:-0}" RC_LO="${6:-0}" bash -c '
+  if [ "$which" = all ]; then body="$body"$'\n'"$PKG"$'\n'"${BYS//\/etc\/sdcore\//$T/etc/}"$'\n'"$BND"$'\n'"${ENA//\/etc\/ssh\/sshd_config.d\//$T/sshd.d/}"$'\n'"$SVC"$'\n'"$SUM"; fi
+  : > "$T/log"; rm -f "$T/sshd"; [ "$3" = y ] && : > "$T/sshd"; rm -rf "$T/etc" "$T/sshd.d"
+  # [DROPIN] y: SD's loopback drop-in is there (S.334 D3); [RC_NLO] what --not-local-only returns; [RC_FW] what fw_allow returns (D6)
+  [ "${7:-n}" = y ] && mkdir -p "$T/sshd.d" && : > "$T/sshd.d/zz-sd-local-only.conf"
+  printf '%s' "$2" | OPTS="$OPTS" BLK="$body" LOG="$T/log" MARK="$T/sshd" FWACT="${4:-y}" RC_SSH="${5:-0}" RC_LO="${6:-0}" RC_NLO="${8:-0}" RC_FW="${9:-0}" bash -c '
       eval "$OPTS"; YELLOW=""; NC=""; RED=""; sd_api_port=4247; fw_tool=ufw; fw_active=$FWACT; api_fw_added=y
       lg() { { printf "%s" "$1"; shift; printf " %s" "$@"; echo; } >> "$LOG"; }
       read() { [ "${2:-}" = -p ] && echo "PROMPT: $3"; builtin read "$@"; }
       sshd_installed() { [ -e "$MARK" ]; }
-      sudo() { if [ "$1" = /usr/local/sbin/ssh-forcecommand ]; then shift; lg ssh-forcecommand "$@"; [ "$1" = --local-only ] && return "$RC_LO"; return 0; else "$@"; fi; }
+      sudo() { if [ "$1" = /usr/local/sbin/ssh-forcecommand ]; then shift; lg ssh-forcecommand "$@"; [ "$1" = --local-only ] && return "$RC_LO"; [ "$1" = --not-local-only ] && return "$RC_NLO"; return 0; else "$@"; fi; }
       apt-get() { lg apt-get "$@"; if [ "$RC_SSH" = 0 ]; then : > "$MARK"; fi; return "$RC_SSH"; }
       systemctl() { lg systemctl "$@"; }
-      fw_allow() { lg fw_allow "$@"; }
+      fw_allow() { lg fw_allow "$@"; return "$RC_FW"; }
       eval "$BLK"
       echo "VARS keep=$keep_access ssh=$ssh_choice api=$api_choice allow_ssh=$allow_ssh allow_api=$allow_api present=${sshd_present:-unset}"' 2>&1
 }
@@ -216,6 +224,15 @@ done
 o=$(run all "1"$'\n'"1"$'\n' y); [ ! -e "$T/etc/sshd-by-sd" ] && [[ "$o" != *"Recorded that"* ]] || bad="$bad present"
 o=$(run all "1"$'\n'"1"$'\n' n); [ ! -e "$T/etc/sshd-by-sd" ] || bad="$bad none"
 row "O10 a server this install added is recorded in sshd-by-sd (local, and local and remote); one already there, and no server, are not" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad out: $o"
+# O11 / O12 (S.334 D3, D6)
+o=$(run all "2"$'\n'"1"$'\n' y y 0 0 y 0); l=$(calls)
+o2=$(run all "2"$'\n'"1"$'\n' y y 0 0 y 1); l2=$(calls)
+row "O11 local and remote with SD's loopback drop-in from an earlier install: --not-local-only asked, then the rule; ENABLED; when it fails, NOT ENABLED and never ENABLED" \
+    "$([[ "$l" == *"systemctl enable --now ssh|ssh-forcecommand --not-local-only|fw_allow 22/tcp|"* && "$o" == *"ssh access: ENABLED - sshd runs at boot; a ufw allow rule for 22 was added."* \
+        && "$l2" == *"ssh-forcecommand --not-local-only|"* && "$o2" == *"ssh access: NOT ENABLED for other computers - sshd still listens on this computer only"* && "$o2" != *"ssh access: ENABLED"* ]] && echo 0 || echo 1)" "calls: $l / $l2 out: $o / $o2"
+o=$(run all "3"$'\n'"1"$'\n' n y 0 0 n 0 1); l=$(calls)
+row "O12 local and remote where the rule for 22 cannot be added: the summary says it was NOT added, never 'was added'" \
+    "$([[ "$l" == *"fw_allow 22/tcp|"* && "$o" == *"the ufw allow rule for 22 was NOT added"* && "$o" != *"rule for 22 was added"* ]] && echo 0 || echo 1)" "calls: $l out: $o"
 
 # P1 / P2
 code=$(grep -v '^ *#' "$INST")

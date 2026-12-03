@@ -22,6 +22,10 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   03 Dec 2026 dm - S.334 (network audit D3, D6): "local and remote ssh" takes SD's own loopback drop-in out when a
+#   reinstall finds it (sshd stayed on loopback while the summary said ENABLED), and a rule for 22 that could not be
+#   added is said in red with remote.ssh on, as the API's is (S.292), instead of being reported as added.
+#
 #   03 Dec 2026 dm - S.337 (agreed with SD Core for Windows, its 439): an ssh server this install added is recorded in
 #   /etc/sdcore/sshd-by-sd (SSHD-BYSD), so remote.ssh off can make it listen on this computer only again.
 #
@@ -3383,7 +3387,17 @@ if [ "$sshd_present" != y ]; then
 elif [ "$allow_ssh" = "y" ]; then
     echo "Enabling ssh access from other computers (sshd at boot, port 22)."
     sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
-    fw_allow 22/tcp || true
+    # 03 Dec 26 S.334 (audit D3): a reinstall after an uninstall finds SD's own loopback drop-in still there (the uninstaller keeps it with the server), so
+    #           sshd stayed on 127.0.0.1 and ::1 while the summary said ENABLED.  The drop-in is SD's file, so taking it out reconfigures nothing of the
+    #           administrator's; --not-local-only reads sshd -T back and fails when sshd would still listen on loopback alone.
+    if sudo test -f /etc/ssh/sshd_config.d/zz-sd-local-only.conf; then
+        if sudo /usr/local/sbin/ssh-forcecommand --not-local-only; then ssh_unbound=y; else ssh_unbound=failed; fi
+    fi
+    # 03 Dec 26 S.334 (audit D6): a rule that could not be added was swallowed and the summary still said it was added (the API's twin was S.292).
+    ssh_fw_added=n
+    if [ "$fw_tool" != none ]; then
+        if fw_allow 22/tcp; then ssh_fw_added=y; else ssh_fw_failed=y; fi
+    fi
 elif [ "$keep_access" = y ]; then
     # 14 Nov 26: an upgrade did not ask, so "was not enabled" read as a change; the summary says "kept as it was" too.
     echo "ssh access kept as it was before the upgrade (sshd left as the box had it)."
@@ -3780,6 +3794,12 @@ restore_warn_block "To correct, sign into Linux as sdsys, and start SD Core."
 if [ "${api_fw_failed:-n}" = y ]; then
     printf '\n\033[1;31mWARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH THE SD CORE API. To allow it, in SD Core as an administrator:\n\n    remote.api on\n\nor "remote.api local" for this computer only.\033[0m\n\n'
 fi
+# 03 Dec 26 S.334 (audit D3, D6): the ssh twins of the API's block above.
+if [ "${ssh_unbound:-n}" = failed ]; then
+    printf '\n\033[1;31mWARNING: SSH STILL LISTENS ON THIS COMPUTER ONLY; OTHER COMPUTERS CANNOT SIGN IN. To allow them, in SD Core as an administrator:\n\n    remote.ssh on\n\033[0m\n'
+elif [ "${ssh_fw_failed:-n}" = y ]; then
+    printf '\n\033[1;31mWARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH SSH ON PORT 22. To allow it, in SD Core as an administrator:\n\n    remote.ssh on\n\033[0m\n'
+fi
 # --------------------
 echo "---------------------------"
 echo
@@ -3825,8 +3845,14 @@ if [ "$sshd_present" != y ]; then
     echo "ssh access: NO SSH SERVER - none is installed and port 22 is not opened.  To add one later:"
     echo "  sudo apt-get install openssh-server  then  sudo /usr/local/sbin/ssh-forcecommand --install"
 elif [ "$allow_ssh" = "y" ]; then
-    if [ "$fw_tool" != none ]; then
+    if [ "${ssh_unbound:-n}" = failed ]; then
+        echo "ssh access: NOT ENABLED for other computers - sshd still listens on this computer only (see the red block at the top"
+        echo "  of this summary)."
+    elif [ "$fw_tool" != none ] && [ "${ssh_fw_added:-n}" = y ]; then
         echo "ssh access: ENABLED - sshd runs at boot; a $fw_tool allow rule for 22 was added."
+    elif [ "$fw_tool" != none ]; then
+        echo "ssh access: ENABLED - sshd runs at boot, but the $fw_tool allow rule for 22 was NOT added (see the red block"
+        echo "  at the top of this summary): other computers cannot reach it yet."
     else
         echo "ssh access: ENABLED - sshd runs at boot on port 22 (no ufw or firewalld found;"
         echo "  open port 22 with this distribution's own firewall tool if it has one)."
