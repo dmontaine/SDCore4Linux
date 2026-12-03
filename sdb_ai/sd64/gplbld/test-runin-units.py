@@ -26,6 +26,8 @@ outside the account (K$PATH.IN) and a trigger on a file it opens are refused (14
 3 Dec 26 dm, S.322 (SD Core for Windows' T0900 points 3 and 4; R59-R61): the VOC trigger is asked before the names are looked up; ri.resolve.names refuses a
 data file or dictionary with a trigger (14173) before it reads a name from it; a command not on the list says 14201, which names run (11448 stays as Solo has
 it).  R62: a data file or dictionary outside the account is refused (14174) before ri.resolve.names opens it.  --selftest --from=t0900 runs these mutants only.
+3 Dec 26 dm, S.331 (agreed with SD Core for Windows, its RELEASE_1.1 436; R63): a file or program name with a comma is refused, since basic splits a name at the
+comma.  --selftest --from=s331 runs its mutant only.
 
 ***AND THE CHECKS ARE THEMSELVES CHECKED.*** --selftest makes the changes that would plausibly break the verb and requires each to be CAUGHT.
 """
@@ -487,6 +489,9 @@ def checks(src, voc_text, newvoc_names, extra=None):
         m14201 = open(mp, encoding="utf-8").read() if os.path.isfile(mp) else ""
     ck("R61 a command not on run.in's list says 14201, which names run with the others, and 11448 is no longer cited",
        "display sysmsg(14201, ri.cmd[1, 40])" in src and "sysmsg(11448" not in src and ", run, debug and compile.dict)" in m14201, repr(m14201))
+    idw = section(code(src), "ri.id.word:", "return")
+    ck("R63 a file or program name with a comma is refused (S.331: basic splits a name at a comma, so run.in would compile A and B, never A,B)",
+       any("ri.c = 44" in s and "then ri.ok = @false" in s for n, s in idw), "\n".join(s for n, s in idw[:12]))
     return out
 
 
@@ -685,6 +690,10 @@ MUTANTS += [
     ("14201 does not name run", "msg14201", ", run, debug", ", debug"),
     ("a file outside the account is opened for a name", "cproc", "   if not(kernel(K$PATH.IN, acc.rec : @fm : ri.dp)) then", "   if 0 then"),
 ]
+M_S331 = len(MUTANTS)                 # 3 Dec 26, S.331 (Windows' RELEASE_1.1 436, R63); --selftest --from=s331
+MUTANTS += [
+    ("a comma in a name is admitted again", "cproc", " or ri.c = 92 or ri.c = 44 then ri.ok = @false", " or ri.c = 92 then ri.ok = @false"),
+]
 
 
 def selftest():
@@ -697,7 +706,7 @@ def selftest():
     start = 0
     for a in sys.argv[1:]:
         if a.startswith("--from="):
-            start = {"--from=s213": M_S213, "--from=s213b": M_S213B, "--from=p6632": M_P6632, "--from=t0900": M_T0900}.get(a) or int(a.split("=", 1)[1])
+            start = {"--from=s213": M_S213, "--from=s213b": M_S213B, "--from=p6632": M_P6632, "--from=t0900": M_T0900, "--from=s331": M_S331}.get(a) or int(a.split("=", 1)[1])
     if start:
         print("selftest: mutants from index %d on (%d of %d)" % (start, len(MUTANTS) - start, len(MUTANTS)))
     for name, kind, old, new in MUTANTS[start:]:

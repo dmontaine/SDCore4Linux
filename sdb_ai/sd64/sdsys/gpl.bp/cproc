@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.331 (agreed with SD Core for Windows, its RELEASE_1.1 436): run.in refuses a comma in a file or program name; basic splits a name
+*              at the comma, so run.in would compile A and B, never A,B.
 * 03 Dec 26 dm S.327 (SD Core for Windows' T1415): run.in debug hands the IDE's breakpoints (/idebrk/) to the account's session through the helper's ticket
 *              and takes the lines still marked back from <account>/.idebrk.<token>, line numbers only.
 * 03 Dec 26 dm S.322 (SD Core for Windows' T0900 points 3 and 4): run.in asks for a trigger on the account's VOC before it looks the names up, and
@@ -3792,15 +3794,16 @@ ri.give.output:
    end
    return
 
-* A record id as run.in takes it for a file or a program (3 Dec 26, S.322): 1 to 64 characters, none a space, a mark, a control character or a quote of
-*   any kind (the sentence is built from it), a letter or digit first, and not one of SD's keywords in any case.  In: ri.word.  Out: ri.ok.
+* A record id as run.in takes it for a file or a program (3 Dec 26, S.322): 1 to 64 characters, none a space, a mark, a control character, a quote of
+*   any kind (the sentence is built from it) or a comma (S.331: basic splits a name at a comma), a letter or digit first, and not one of SD's keywords
+*   in any case.  In: ri.word.  Out: ri.ok.
 ri.id.word:
    ri.ok = (ri.word # '' and len(ri.word) <= 64)
    if ri.ok then ri.ok = (index('abcdefghijklmnopqrstuvwxyz0123456789', downcase(ri.word[1, 1]), 1) > 0)
    if ri.ok then
       for ri.i = 1 to len(ri.word)
          ri.c = seq(ri.word[ri.i, 1])
-         if ri.c < 33 or ri.c = 127 or ri.c >= 248 or ri.c = 34 or ri.c = 39 or ri.c = 96 or ri.c = 92 then ri.ok = @false
+         if ri.c < 33 or ri.c = 127 or ri.c >= 248 or ri.c = 34 or ri.c = 39 or ri.c = 96 or ri.c = 92 or ri.c = 44 then ri.ok = @false   ;* 44: a comma (S.331)
       next ri.i
    end
    if ri.ok then

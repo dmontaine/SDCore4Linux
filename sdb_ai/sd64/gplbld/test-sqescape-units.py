@@ -8,7 +8,9 @@ others compile it and display the wrong text.  Two in Core were found by grep (d
 The fix is a string with the OTHER delimiter:  "The program's screen".
 
 THE RULE.  Outside comments, a string that closes (', " or \\ delimiter) is never followed IMMEDIATELY by
-' or ".  An empty string '' on its own is fine (it is followed by a space, an operator, a bracket or the line's end).
+', " or \\ (3 Dec 26: the backslash added, found while checking bplint's E1 for SD Core for Windows; \\a\\\\b\\ is two
+strings side by side too).  An empty string '' on its own is fine (it is followed by a space, an operator, a bracket
+or the line's end).
 
 It reads files; no SD, no install, no sudo.  Controls: a planted doubled quote in either kind of string must be refused,
 and the legal shapes (empty strings, a quote of the other kind inside, adjacent only through an operator) must pass.
@@ -45,7 +47,7 @@ def text(p):
 
 
 def doubled(line):
-    """Return the column (1-based) of the first string that closes and is followed at once by ' or ", else 0."""
+    """Return the column (1-based) of the first string that closes and is followed at once by ', " or \\, else 0."""
     if COMMENT_LINE.match(line):
         return 0
     i, n = 0, len(line)
@@ -55,7 +57,7 @@ def doubled(line):
             j = line.find(c, i + 1)
             if j < 0:
                 return 0          # unterminated on this line: not this check's business
-            if j + 1 < n and line[j + 1] in "'\"":
+            if j + 1 < n and line[j + 1] in "'\"\\":     # 3 Dec 26: a \ string too (\a\\b\ is two strings side by side)
                 return j + 2
             i = j + 1
             continue
@@ -89,13 +91,17 @@ def main():
     bad = ["screen text 'The program''s screen' at 1,1",
            'x = "say ""hi"""',
            "a = 'a' ; b = ''''",
-           "msg = 'distribution''s package manager.'"]
+           "msg = 'distribution''s package manager.'",
+           "x = \\a\\\\b\\",
+           "x = 'a'\\b\\"]
     good = ["x = ''",
             "x = '' : y = ''",
             "x = 'it' : y = \"it's\"",
             "x = 'say \"hi\"'",
             "x = 'a' : 'b'",
             "x = 'a' : '' : 'b'",
+            "x = \\a\\ : \\b\\",
+            "x = 'a\\b'",
             "x = 'a' : y = 'b'",
             "* a comment with 'it''s' in it",
             "x = 1 ;* tail 'it''s'",

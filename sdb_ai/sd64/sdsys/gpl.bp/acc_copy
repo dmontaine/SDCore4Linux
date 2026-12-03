@@ -5,6 +5,7 @@
 * START-HISTORY:
 * 02 Dec 26 dm S.320 New (account-work-spec B3, Windows leading; owner, 2 Dec 2026: "Yes the ability to copy between accounts needs to be added").
 *              Shared by COPY.TO.ACCOUNT and the master files page's T key.
+* 03 Dec 26 dm S.331 (agreed with SD Core for Windows, its d1697800): a file or program name with a comma is refused, as run.in refuses it.
 * 03 Dec 26 dm S.328 (found by SD Core for Windows' T2): the file and the program are record ids in either case, as run.in takes them since S.322
 *              (a QM program BP ZT1 was compiled by run.in but refused here); the file name keeps the case typed.
 * END-HISTORY
@@ -356,13 +357,13 @@ plain:
    return
 
 * One record id in w, as run.in takes a file or a program name (S.322, the set agreed with SD Core for Windows): letters of either case, digits and
-*   . _ - $ % # & + = , - a letter or digit first, up to 64.  Out: wok.
+*   . _ - $ % # & + = - a letter or digit first, up to 64 (no comma since S.331).  Out: wok.
 recid:
    wok = (w # '' and len(w) <= 64)
    if wok then wok = (index('abcdefghijklmnopqrstuvwxyz0123456789', downcase(w[1, 1]), 1) > 0)
    if wok then
       for ci = 2 to len(w)
-         if not(index('abcdefghijklmnopqrstuvwxyz0123456789._-$%#&+=,', downcase(w[ci, 1]), 1)) then wok = 0
+         if not(index('abcdefghijklmnopqrstuvwxyz0123456789._-$%#&+=', downcase(w[ci, 1]), 1)) then wok = 0
       next ci
    end
    return

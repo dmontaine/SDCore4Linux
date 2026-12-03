@@ -79,8 +79,8 @@ if [[ $verb == runin-as ]]; then
   die() { printf 'sd-elevate: REFUSED - %%s\n' "$1" >&2; exit 2; }
   acct=${2:-} path=${3:-} file=${4:-} prog=${5:-} mode=${6:-}
   [[ $acct =~ ^[a-z0-9][a-z0-9._-]{0,63}$ && $acct != sdsys ]] || die "runin-as: '$acct' is not an account it runs"
-  [[ $file =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=,-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
-  [[ $prog =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=,-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
+  [[ $file =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
+  [[ $prog =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
   case $mode in run) v=RUN ;; debug) v=DEBUG ;; *) die "runin-as: the mode is run or debug, not '$mode'" ;; esac
   real=$(realpath -e -- "$path" 2>/dev/null) || die "path '$path' does not exist"
   root=$(realpath -e -- "$SD_ACCT_ROOT")

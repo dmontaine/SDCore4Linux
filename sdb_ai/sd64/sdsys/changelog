@@ -13,8 +13,10 @@ After LC2.0-0 - in progress
 3 Dec 26  COPY.TO.ACCOUNT TAKES FILE AND PROGRAM NAMES IN EITHER CASE.
 
              What        - copy.to.account (and T on tool.entries) accepts a file and a program named in upper or
-                           lower case, with the characters run.in accepts: letters, digits and . _ - $ % # & + = ,
+                           lower case, with the characters run.in accepts: letters, digits and . _ - $ % # & + =
                            Before, copy.to.account sdsys BP ZT1 <account> was refused, though run.in compiles it.
+                           A comma is refused by both: basic splits a name at a comma, so run.in would have
+                           compiled A and B for a program named A,B.
              Why         - Programs brought over from QM are mostly named in upper case.  Found by SD Core for
                            Windows, which made the same change.
              Does NOT    - Change the account name, which is still a plain lower-case word, or any other check of

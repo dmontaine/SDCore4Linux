@@ -95,7 +95,7 @@ def checks(s, run_dry=True):
        and "[[ -z $btok ]] || printf '%s\\n%s\\n%s\\n%s\\n' \"$bsrc\" \"$blines\" \"$bgo\" \"$btok\" >> \"$tk\"" in fn, "")
     ck("H2 the account is a valid name and not sdsys; file and program plain words; the mode run or debug only",
        'require_name "account" "$acct"' in fn and '[[ $acct != sdsys ]] || die' in fn
-       and fn.count("=~ ^[A-Za-z0-9][A-Za-z0-9._$%#\\&+=,-]{0,63}$ ]] || die") == 2   # 3 Dec 26: record ids in any case, no space, quote or ';'
+       and fn.count("=~ ^[A-Za-z0-9][A-Za-z0-9._$%#\\&+=-]{0,63}$ ]] || die") == 2   # 3 Dec 26: record ids in any case, no space, quote, ';' or ',' (S.331)
        and re.search(r"case \$mode in\s*\n\s*run\)\s+verb=RUN ;;\s*\n\s*debug\) verb=DEBUG ;;\s*\n\s*\*\) die", fn) is not None)
     ck("H3 a real run is refused unless sudo's caller is the sdsys user",
        re.search(r'if \[\[ \$DRY -ne 1 \]\]; then\s*\n\s*suid=\$\{SUDO_UID:-\}\s*\n\s*sdsys_uid_v=\$\(id -u sdsys', fn) is not None
