@@ -1,6 +1,15 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  BPLINT.PY READS AN SD BASIC PROGRAM FOR KNOWN MISTAKES BEFORE IT IS COMPILED.
+
+             What        - gplbld/bplint.py <file> reports a doubled quote in a string, a statement word the compiler
+                           does not have (closeseq, equ), an operator word or SD used as a variable, one variable given
+                           values under two spellings, and a PRINT ending in ':' that does not continue the next line;
+                           three more (a 'DY4' date code, an OSPATH key outside $internal, an AND guard) are warnings.
+             Why         - Each of these has stopped a build; the words come from the compiler's own tables.
+             Does NOT    - Compile anything, change a file, or replace the compiler: a clean report is not a compile.
+
 3 Dec 26  COPY.TO.ACCOUNT TAKES FILE AND PROGRAM NAMES IN EITHER CASE.
 
              What        - copy.to.account (and T on tool.entries) accepts a file and a program named in upper or
