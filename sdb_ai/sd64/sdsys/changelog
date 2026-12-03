@@ -1,6 +1,26 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  REMOTE SSH AND THE API OPEN ON EVERY NETWORK; THE ADMINISTRATOR MAY CLOSE SOME AGAIN.
+
+             What        - remote.ssh on, remote.api on and the installer's "local and remote" answers add the port
+                           to every active firewalld zone, not only the default zone, and remember which zones they
+                           opened (/etc/sdcore/fw-zones), so remote.ssh off, remote.api local or off and the
+                           uninstaller close exactly those and never a rule SD did not add.  The status reports say
+                           "OFF on some networks" and name the zones when a port is missing from one; with ufw
+                           narrowed to some addresses they say "ON for some addresses only".  A zone or address limit
+                           the administrator sets by hand is kept through upgrades and a kept-configuration
+                           reinstall; only remote.ssh on or remote.api on opens every network again, and says so.
+                           remote.ssh on now also works on a computer with no active firewall (Debian 13 and Ubuntu
+                           as shipped): it lets an ssh server the installer set to "this computer only" listen for
+                           other computers, and says plainly that no firewall then limits who connects.
+             Why         - Remote workers and travelling administrators must reach ssh and the API whichever network
+                           the computer is on, the same as SD Core for Windows (owner, 3 Dec 2026).  Before, an
+                           interface in another firewalld zone was not opened, yet the verbs reported ON.
+             Does NOT    - Add a firewall where there is none, or close a port SD did not open.  remote.ssh off is
+                           still refused where no firewall is active.  Nothing here was measured on a real firewalld
+                           or ufw machine yet.
+
 3 Dec 26  BPLINT.PY READS AN SD BASIC PROGRAM FOR KNOWN MISTAKES BEFORE IT IS COMPILED.
 
              What        - gplbld/bplint.py <file> reports a doubled quote in a string, a statement word the compiler

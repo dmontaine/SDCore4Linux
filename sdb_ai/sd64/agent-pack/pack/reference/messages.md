@@ -641,10 +641,10 @@ Could not set the SD API to %1 (status %2).\n\nThe lines above are the helper's 
 cited by: `remoteapi`
 
 ### msg:10137
-> kind=message tier=reference since=- src=sdsys/messages/10137:1#81d4559e
+> kind=message tier=reference since=- src=sdsys/messages/10137:1#a8360d13
 
 ```
-remote.ssh on | off\n\nON   the firewall allows port 22: other computers may connect over ssh.\nOFF  it does not: only this computer may connect.\n\nWith no keyword it reports the current setting and changes nothing.  The ssh\nserver itself is never started or stopped.
+remote.ssh on | off\n\nON   the firewall allows port 22: other computers may connect over ssh.\n     With no active firewall, ON lets an ssh server SD set to this computer\n     only listen for other computers, and says nothing else limits them.\nOFF  it does not: only this computer may connect.\n\nWith no keyword it reports the current setting and changes nothing.  The ssh\nserver itself is never started or stopped.
 ```
 
 cited by: `remotessh`

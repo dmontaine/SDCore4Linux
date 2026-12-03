@@ -8,6 +8,11 @@
 #   rev 2.0  Mar 15 2026 mab - echo -e to printf
 #   - prior history suppressed
 #
+#   03 Dec 2026 dm - S.333: firewalld's API rule comes out of exactly the zones /etc/sdcore/fw-zones records
+#   (no record: the default zone, as before); a zone closed by hand is left so, and with the configuration kept
+#   the zones it was still open in are noted in api-access.saved for the next install; likewise "ufw: narrowed"
+#   when ufw has no rule for every address (the administrator narrowed it by address), so it is not put back.
+#
 #   29 Nov 2026 dm - S.315: with the configuration kept, an API that is off (the socket neither
 #   running nor enabled) is noted as off in /home/sd/api-access.saved, so the next install keeps it off.
 #
@@ -520,10 +525,22 @@ echo "Removed /usr/share/nano/sdbasic.nanorc."
 #            until 2 Oct 2026, but it is also OpenQM's and ScarletDME's port,
 #            so this script cannot know the rule is SD's and does not touch it.
 # 22 Nov 26  S.294: or /usr/sbin/ufw - on Debian an ordinary user's PATH has no /usr/sbin, so this step was skipped and the API rule stayed (seen on the VM).
+# 03 Dec 26  S.333 (owner, 3 Dec 2026: narrowing "available and documented ... for each of the four versions"): an administrator who replaced SD's
+#            rule with narrower ones (ufw allow from NETWORK to any port 4247 proto tcp) keeps that choice through an upgrade: with the configuration
+#            kept and the API open, the note gets "ufw: narrowed" and the next install does not put the rule for every address back.  The
+#            administrator's own rules are never removed here.
 if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then
+    # UFW-NARROW-BEGIN
+    ufw_plain_was=n
     if sudo ufw show added 2>/dev/null | grep -q -E '^ufw allow 4247/tcp$'; then
+        ufw_plain_was=y
         sudo ufw delete allow 4247/tcp >/dev/null && echo "Removed the firewall rule for the SD API (ufw allow 4247/tcp)."
     fi
+    if [ "$ufw_plain_was" = n ] && [ "$conf_deleted" = no ] && [ "$(sudo head -1 "$acct_path/api-access.saved" 2>/dev/null | tr -d '[:space:]' || true)" = open ]; then
+        echo "ufw: narrowed" | sudo tee -a "$acct_path/api-access.saved" > /dev/null || true
+        echo "Kept: ufw has no rule letting every address reach the SD API; the next install keeps it so (remote.api on puts it back)."
+    fi
+    # UFW-NARROW-END
     if sudo ufw show added 2>/dev/null | grep -q -E '^ufw allow 4243/tcp$'; then
         echo "NOTE: a firewall rule 'ufw allow 4243/tcp' remains.  SD Core before 2 Oct 2026"
         echo "  used port 4243; if nothing else on this computer needs it, remove it with:"
@@ -545,10 +562,39 @@ if command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/
     # Workstation's 1025-65535/tcp, measured 4 Oct 2026) answers yes for 4247, and removing 4247 then split that range
     # (measured, 4 Oct 2026) - a hole in a rule SD did not make.
     fwd_rule() { fwd_saved --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1"; }
-    if fwd_rule 4247/tcp; then
+    # 03 Dec 26  S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): SD's rule is in every zone /etc/sdcore/fw-zones names for it, and comes out of
+    #            exactly those (runtime and saved, no --reload), never a zone SD did not add it to.  A recorded zone that no longer lists the port was
+    #            closed by the administrator by hand; it is left so, and when the configuration is kept and the API is open, the zones the rule WAS
+    #            still in are noted as a second line of api-access.saved ("zones: ..."), so the next install opens those again and no other.  The
+    #            lines for 22/tcp stay: this script leaves port 22 alone.  No record at all is an install before S.333: the default zone, as before.
+    # FW-ZONES-DELETE-BEGIN
+    fwd_rec=/etc/sdcore/fw-zones
+    if sudo test -f "$fwd_rec" && ! sudo test -L "$fwd_rec"; then
+        api_zones_were=""
+        if [ "$fwd_live" -eq 1 ]; then fwd_zsaved() { sudo firewall-cmd --permanent --zone="$1" "${@:2}"; }
+        else fwd_zsaved() { sudo firewall-offline-cmd --zone="$1" "${@:2}"; }; fi
+        for z in $(sudo awk '$1 == "4247/tcp" && NF == 2 { print $2 }' "$fwd_rec" 2>/dev/null || true); do
+            case "$z" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+            if [ "$fwd_live" -eq 1 ] && sudo firewall-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- 4247/tcp; then
+                sudo firewall-cmd -q --zone="$z" --remove-port=4247/tcp || true
+            fi
+            if fwd_zsaved "$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- 4247/tcp; then
+                api_zones_were="$api_zones_were $z"
+                fwd_zsaved "$z" --remove-port=4247/tcp > /dev/null && echo "Removed the firewall rule for the SD API (firewalld port 4247/tcp, zone $z)."
+            else
+                echo "The firewalld zone $z no longer allowed 4247/tcp (closed by hand); left so."
+            fi
+        done
+        sudo sed -i '/^4247\/tcp /d' "$fwd_rec" || true
+        if [ "$conf_deleted" = no ] && [ "$(sudo head -1 "$acct_path/api-access.saved" 2>/dev/null | tr -d '[:space:]' || true)" = open ]; then
+            echo "zones:$api_zones_were" | sudo tee -a "$acct_path/api-access.saved" > /dev/null || true
+        fi
+        if ! sudo grep -qv '^#' "$fwd_rec"; then sudo rm -f "$fwd_rec"; fi
+    elif fwd_rule 4247/tcp; then
         fwd_saved --remove-port=4247/tcp >/dev/null && echo "Removed the firewall rule for the SD API (firewalld port 4247/tcp)."
         if [ "$fwd_live" -eq 1 ]; then sudo firewall-cmd -q --reload; fi
     fi
+    # FW-ZONES-DELETE-END
     if fwd_rule 4243/tcp; then
         echo "NOTE: a firewalld rule for port 4243/tcp remains.  SD Core before 2 Oct 2026"
         echo "  used port 4243; if nothing else on this computer needs it, remove it with:"

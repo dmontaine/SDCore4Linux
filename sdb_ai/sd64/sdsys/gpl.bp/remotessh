@@ -17,6 +17,8 @@
 * Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 *
 * START-HISTORY:
+* 03 Dec 26 dm  S.332 (comments only): with no active firewall, ON is no longer refused by sd-elevate - it takes out SD's local-only
+*               setting of an ssh server SD installed and says nothing else limits who connects.  OFF is refused there as before.
 * 14 Sep 26 dm  written, from the Windows port's REMOTESSH of 30 Aug 2026 (its
 *               PRE_RELEASE_FIXES 78).  S.13.
 * END-HISTORY
@@ -43,7 +45,10 @@
 * changes nothing about who can connect, and reporting "remote ssh access is now
 * OFF" would be exactly the reassuring falsehood the owner's instrument rule is
 * about.  sd-elevate exits 3 then, having changed nothing, and prints what the
-* machine does say; this verb says why (10139).
+* machine does say; this verb says why (10139).  EXCEPT ON with no active
+* firewall (S.332): the one thing keeping other computers out is then SD's own
+* local-only file for an ssh server SD installed, so ON takes it out and says
+* plainly that nothing else limits who connects.
 *
 * ADMINISTRATOR ONLY, and audited, as REMOTE.API is.
 *

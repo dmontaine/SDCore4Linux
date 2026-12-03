@@ -3,6 +3,8 @@
 # ssh-forcecommand.sh - the ssh half of the SD boundary for SD Core for Linux.
 #
 # START-HISTORY:
+# 03 Dec 26 dm S.332 (audit D1): --not-local-only reads the result back from sshd -T and fails when sshd would still listen on loopback alone, so remote.ssh
+#           on (which now also runs where no firewall is active) never reports a door opened that is not.
 # 30 Nov 26 dm S.315 (owner, 30 Nov 2026, on local-only ssh: "Yes, like Windows" - SD Core for Windows scopes only an ssh server SD installed to 127.0.0.1):
 #           --local-only writes SD's own drop-in sshd_config.d/zz-sd-local-only.conf (ListenAddress 127.0.0.1 and ::1), checks with sshd -t and sshd -T that
 #           sshd would then listen on loopback only (another ListenAddress anywhere in the configuration would keep it reachable: the file is taken out and it
@@ -992,6 +994,17 @@ case $MODE in
     [[ -f $LOCAL_ONLY_FILE ]] && fail "$LOCAL_ONLY_FILE is still there after the removal"
     say "REMOVED - $LOCAL_ONLY_FILE; sshd listens on the addresses the rest of its configuration names"
     production && restart_listener
+    # 3 Dec 26 S.332: read the result back from sshd -T, as --local-only does: a remote.ssh on that leaves sshd on loopback alone has opened nothing.
+    if sshd=$(find_sshd); then
+      if addrs=$(listen_addrs "$sshd"); then
+        say "sshd -T listens   $(printf '%s' "$addrs" | tr '\n' ' ')"
+        printf '%s\n' "$addrs" | all_loopback && fail "sshd's configuration still listens on this computer only (another ListenAddress in it names loopback alone)"
+      else
+        say "sshd -T could not say which addresses it would listen on: not measured"
+      fi
+    else
+      say "no sshd binary found: where it listens was not measured"
+    fi
     exit 0
     ;;
 

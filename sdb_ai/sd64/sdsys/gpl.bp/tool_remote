@@ -5,6 +5,8 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 03 Dec 26 dm  S.332: the two ssh lines say that with no active firewall ON opens an ssh server SD set to this computer only (it is no longer
+*               refused there); OFF is still refused where the firewall gates nothing.
 * 18 Nov 26 dm  S.62 round 6: the help line says "the SD password of sdsys" (the words of 14175-14180 and page 22b), not "the sdsys
 *               password", which on Linux reads as the OS account's.
 * 18 Nov 26 dm  S.267: the sdsys view shows two fields, Local ssh users and Local API users (the two lists of LOCAL.SDSYS, read by running the verb with no keyword and
@@ -540,7 +542,7 @@ draw.detail:
    begin case
       case view = 1
          lines<-1> = 'ON listens on port 4247 on every address and the firewall allows it, so other computers may connect. LOCAL listens on 127.0.0.1:4247 only. OFF opens no API socket at all.'
-         lines<-1> = 'ssh ON lets the firewall allow port 22; OFF does not. It moves the firewall rule and never the ssh server, and it REFUSES where the firewall gates nothing, saying so.'
+         lines<-1> = 'ssh ON lets the firewall allow port 22; OFF does not. It moves the firewall rule and never the ssh server, and with no active firewall ON opens a this-computer-only ssh server SD installed and says so; OFF is refused where the firewall gates nothing.'
          lines<-1> = 'What is shown above is what the machine says after a change, read back from the socket unit and the firewall, not what this page meant. A and S ask for the word, show the command and run it after you answer Run.'
          lines<-1> = 'Turning a door on lets other computers reach this one; its box says so. The doors off is the delivered state of an install that was not asked to open them.'
       case view = 2
@@ -824,7 +826,7 @@ do.ssh:
    end else
       el<-1> = 'The firewall no longer allows port 22: only this computer may connect over ssh.'
    end
-   el<-1> = 'This moves the firewall rule and never the ssh server. Where the firewall gates nothing (ufw absent, inactive or allowing everything) the verb refuses and says so.'
+   el<-1> = 'This moves the firewall rule and never the ssh server. With no active firewall, on instead lets an ssh server the install set to this computer only listen for others, and says nothing else limits who connects; off there, and either where the firewall allows everything, is refused.'
    gosub confirm.and.run
    return
 

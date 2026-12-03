@@ -22,6 +22,10 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   03 Dec 2026 dm - S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): with firewalld, the rules for 22 and the
+#   API go into every active zone, runtime and saved, and each zone is recorded in /etc/sdcore/fw-zones; an
+#   upgrade puts the API back only in the zones the uninstaller found it in (a zone closed by hand stays closed).
+#
 #   30 Nov 2026 dm - S.316 (owner's word): "Continue? (y/N)" is asked AFTER the questions, below a
 #   summary of the answers (default no, nothing changed yet); the closing "Restart Computer?" is gone,
 #   and a sign-out notice is printed only when the new sdusers membership is not active yet.
@@ -1244,15 +1248,65 @@ fi
 # 29 Nov 26 - S.315: whether that firewall is ON, for the closing summary of "local ssh access only": port 22 is kept from other computers only by an active one.
 fw_active=n
 if { [ "$fw_tool" = ufw ] && sudo ufw status 2>/dev/null | grep -q '^Status: active'; } || { [ "$fw_tool" = firewalld ] && fwd_up; }; then fw_active=y; fi
-fw_allow() {   # fw_allow PORT/PROTO - an allow rule in whichever firewall fw_tool names
+# 03 Dec 26 - S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): with firewalld the rule goes into EVERY ACTIVE zone (firewall-cmd --get-active-zones),
+#   runtime and saved, with no --reload, as sd-elevate's fwd_add_allow does; a zone that already admits the port gets nothing.  Each zone it is added to
+#   is written in /etc/sdcore/fw-zones ("PORT/PROTO ZONE"), the record remote.ssh off / remote.api off and deletesdcore.sh remove by, so they never take
+#   out a rule SD did not add.  With no active zone, or firewalld stopped, the default zone is used and said.  A second argument, a list of zones, is
+#   an upgrade putting back the zones the API was open in before (deletesdcore.sh noted them): a zone the administrator closed by hand is not in it,
+#   and stays closed.  test-install-fwzones.sh runs these functions.
+# FW-ZONES-BEGIN
+fwd_rec=/etc/sdcore/fw-zones
+fwd_zone_ok() { case "$1" in ''|*[!A-Za-z0-9_.-]*) return 1 ;; esac; return 0; }
+fwd_zones_now() {   # the zones a rule goes to, one per line; the fallback is said on stderr
+    local z
+    if fwd_up; then
+        z=$(sudo firewall-cmd --get-active-zones 2>/dev/null | grep -v '^[[:space:]]' | awk '{ print $1 }' || true)
+        if [ -n "$z" ]; then printf '%s\n' "$z"; return 0; fi
+        echo "firewalld has no active zone, so the rule goes to its default zone." >&2
+        sudo firewall-cmd --get-default-zone 2>/dev/null
+    else
+        echo "firewalld is not running, so the rule goes to its default zone's saved configuration." >&2
+        sudo firewall-offline-cmd --get-default-zone 2>/dev/null
+    fi
+}
+fwd_zone_allows() {   # fwd_zone_allows ZONE PORT/PROTO - the zone's saved configuration admits it (target ACCEPT, an entry or range, the ssh service for 22)
+    local saved
+    if fwd_up; then saved="sudo firewall-cmd --permanent --zone=$1"; else saved="sudo firewall-offline-cmd --zone=$1"; fi
+    [ "$($saved --get-target 2>/dev/null)" = ACCEPT ] && return 0
+    $saved --query-port="$2" >/dev/null 2>&1 && return 0
+    [ "$2" = 22/tcp ] && $saved --query-service=ssh >/dev/null 2>&1
+}
+fwd_record_add() {   # fwd_record_add PORT/PROTO ZONE
+    sudo mkdir -p /etc/sdcore || return 1
+    if ! sudo test -f "$fwd_rec"; then
+        printf '%s\n' '# The firewalld zones SD Core added a rule to (sd-elevate, installsdcore.sh): "PORT/PROTO ZONE" a line.  Closing removes exactly these.' \
+            | sudo tee "$fwd_rec" > /dev/null || return 1
+        sudo chmod 0644 "$fwd_rec"
+    fi
+    sudo grep -qxF -- "$1 $2" "$fwd_rec" && return 0
+    printf '%s %s\n' "$1" "$2" | sudo tee -a "$fwd_rec" > /dev/null
+}
+fwd_allow_zones() {   # fwd_allow_zones PORT/PROTO [ZONES] - every active zone, or only the listed ones
+    local z zones bad=0
+    if [ "$#" -ge 2 ]; then zones=$2; else zones=$(fwd_zones_now); fi
+    for z in $zones; do
+        fwd_zone_ok "$z" || continue
+        if fwd_zone_allows "$z" "$1"; then echo "firewalld zone $z already admits $1; nothing added there."; continue; fi
+        if fwd_up; then
+            sudo firewall-cmd -q --zone="$z" --add-port="$1" && sudo firewall-cmd -q --permanent --zone="$z" --add-port="$1" || { bad=1; continue; }
+        else
+            sudo firewall-offline-cmd --zone="$z" --add-port="$1" > /dev/null || { bad=1; continue; }
+        fi
+        fwd_record_add "$1" "$z" || bad=1
+        echo "firewalld: $1 added to zone $z."
+    done
+    [ "$bad" -eq 0 ]
+}
+# FW-ZONES-END
+fw_allow() {   # fw_allow PORT/PROTO [ZONES] - an allow rule in whichever firewall fw_tool names (ZONES: firewalld only, see above)
     case "$fw_tool" in
         ufw) sudo ufw allow "$1" ;;
-        firewalld)
-            if fwd_up; then
-                sudo firewall-cmd -q --permanent --add-port="$1" && sudo firewall-cmd -q --reload
-            else
-                sudo firewall-offline-cmd --add-port="$1"
-            fi ;;
+        firewalld) fwd_allow_zones "$@" ;;
         *) return 0 ;;
     esac
 }
@@ -2098,11 +2152,19 @@ api_note=""
 if [ "$keep_access" = y ] && sudo test -f /home/sd/api-access.saved && ! sudo test -L /home/sd/api-access.saved \
    && [ "$(sudo stat -c %u /home/sd/api-access.saved 2>/dev/null || true)" = 0 ]; then
     api_note=$(sudo head -1 /home/sd/api-access.saved 2>/dev/null | tr -d '[:space:]' || true)
+    # 03 Dec 26  S.333: a second line "zones: Z1 Z2" names the firewalld zones the API's rule was in when it was taken out; the rule goes back to
+    #            those alone, so a zone the administrator closed by hand stays closed.  No such line (ufw, no firewall, an older note): every active zone.
+    #            Likewise "ufw: narrowed": ufw had no rule for every address (the administrator narrowed it by address), so none is added back.
+    api_zones_line=$(sudo sed -n '2,${/^zones:/p}' /home/sd/api-access.saved 2>/dev/null | head -1 || true)
+    if [ -n "$api_zones_line" ]; then api_zones_kept=y; api_zones=${api_zones_line#zones:}; fi
+    if sudo sed -n '2,$p' /home/sd/api-access.saved 2>/dev/null | grep -qx 'ufw: narrowed'; then api_ufw_narrowed=y; fi
 fi
 if [ "$api_note" = open ]; then
     allow_api=y
     api_choice=remote
     echo "API access from other computers was open before the upgrade, and is kept open."
+    if [ "${api_zones_kept:-n}" = y ] && [ "$fw_tool" = firewalld ]; then echo "  It is opened again in the firewalld zones it was open in:${api_zones:- none (each was closed by hand)}."; fi
+    if [ "${api_ufw_narrowed:-n}" = y ] && [ "$fw_tool" = ufw ]; then echo "  ufw had no rule for every address (narrowed by the administrator); none is added back, and the narrower rules stay."; fi
 elif [ "$api_note" = off ]; then
     api_choice=none
     echo "The API was off before the upgrade, and is kept off."
@@ -2164,7 +2226,11 @@ if [ -f "$SYSTEMDPATH/sdclient.socket" ]; then
         api_fw_added=n
         if [ "$fw_tool" = none ]; then
             :
-        elif fw_allow "$sd_api_port/tcp"; then
+        elif [ "${api_ufw_narrowed:-n}" = y ] && [ "$fw_tool" = ufw ]; then
+            api_fw_narrowed=y   # S.333: the administrator's narrower ufw rules are the answer; the summary says so
+        elif [ "${api_zones_kept:-n}" = y ] && [ "$fw_tool" = firewalld ] && fw_allow "$sd_api_port/tcp" "$api_zones"; then
+            api_fw_added=y
+        elif { [ "${api_zones_kept:-n}" != y ] || [ "$fw_tool" != firewalld ]; } && fw_allow "$sd_api_port/tcp"; then
             api_fw_added=y
         else
             api_fw_failed=y   # S.299: said in red under the box, in SD Core for Windows' words (remote.api on adds the rule, as root, through the helper)
@@ -3286,7 +3352,7 @@ fi
 # the ssh SERVICE on (at boot) and opens port 22, when the operator asked for it.
 # 29 Nov 26  S.315: by the menu's three answers.  "local ssh access only" is today's "no" on a machine with a server: sshd as its package or the box left
 #            it (a server this install added is started and enabled at boot by its own package), no rule for 22.  "no ssh server" touches nothing.
-# 30 Nov 26  S.315 (owner, 30 Nov 2026: "Yes, like Windows" - SD Core for Windows scopes only an ssh server SD installed to 127.0.0.1): a server THIS
+# 30 Nov 26  S.315 (owner's decision, 30 Nov 2026; comment corrected 3 Dec 26 - Linux BINDS sshd, it does not rely on a firewall rule): a server THIS
 #            install added (sshd_had=n) is made to listen on 127.0.0.1 and ::1 only, by ssh-forcecommand --local-only (SD's own sshd_config.d drop-in,
 #            checked with sshd -T, the listener restarted, what listens read back), so "local only" no longer depends on a firewall being on.  A server
 #            that was already there is never reconfigured ("SD does not reconfigure an ssh server it did not install").  remote.ssh on takes it out.
@@ -3766,6 +3832,9 @@ elif [ "$allow_api" = "y" ]; then
     if [ "$fw_tool" != none ] && [ "${api_fw_added:-n}" = y ]; then
         echo "API access: OPEN - the network API listens on 0.0.0.0:$sd_api_port and a $fw_tool"
         echo "  allow rule for $sd_api_port was added.  Clients still enter an SD user/password."
+    elif [ "${api_fw_narrowed:-n}" = y ]; then
+        echo "API access: OPEN - the network API listens on 0.0.0.0:$sd_api_port; ufw admits it only as the administrator narrowed it"
+        echo "  before the upgrade (kept).  remote.api on lets every address in again."
     elif [ "$fw_tool" != none ]; then
         echo "API access: OPEN - the network API listens on 0.0.0.0:$sd_api_port but the $fw_tool allow rule for"
         echo "  $sd_api_port was NOT added (see the red block at the top of this summary): other computers cannot reach it yet."

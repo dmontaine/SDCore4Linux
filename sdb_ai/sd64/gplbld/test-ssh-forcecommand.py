@@ -35,6 +35,9 @@ transcript says so.  Two kinds of row cover it:
 17 Nov 26 (S.62 LC3): five STRUCTURE rows for the key arm (sdsshnokey, PubkeyAuthentication no) - one arm, one keyword, after the
 sdsys arm and before the Match Group sdusers arms.  What the real sshd does with it is test-sshd-sdsys.py, section KEY.
 
+3 Dec 26 (S.332): two rows in 13b - --not-local-only reads sshd -T back: exit 1 while sshd would still listen on loopback alone, exit 0 with
+the addresses printed once it listens beyond it.
+
 30 Nov 26 (S.315): rows 13b drive the local-only drop-in (--local-only, --not-local-only, --local-only-state) against a
 scratch config that Includes "<config>.d/*.conf", with the stub's -T answer as sshd's view; rows 14c ask the REAL sshd.
 The three ORDER rows now compare keywords without case: OpenSSH 10.2 (Ubuntu 26.04) prints them in lower case, and the
@@ -359,6 +362,15 @@ def main():
            code == 0 and not os.path.exists(lfile) and st.strip() == "local-only: no")
     code, out = run("--not-local-only", lcfg, sshd=stub)
     record("state", "--not-local-only with nothing there exits 0 and says so", code == 0 and "nothing to take out" in out)
+    # 3 Dec 26 (S.332): --not-local-only reads sshd -T back, and fails when sshd would still listen on loopback alone.
+    run("--local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
+    code, out = run("--not-local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
+    record("refuse", "S.332: --not-local-only fails when sshd -T still says loopback only (another ListenAddress of the administrator's)",
+           code == 1 and "still listens on this computer only" in out)
+    run("--local-only", lcfg, sshd=stub, stub_t=LOOPBACK_T)
+    code, out = run("--not-local-only", lcfg, sshd=stub, stub_t="port 22\\nlistenaddress 0.0.0.0:22\\nlistenaddress [::]:22\\n")
+    record("allow", "S.332: --not-local-only exits 0 and prints where sshd -T says it now listens (beyond loopback)",
+           code == 0 and not os.path.exists(lfile) and "sshd -T listens   0.0.0.0:22 [::]:22" in out)
     code, out = run("--local-only", lcfg, sshd=stub,
                     stub_t=LOOPBACK_T + "listenaddress 0.0.0.0:22\\n")
     record("refuse", "another ListenAddress keeps sshd reachable: --local-only fails and takes its file out again",

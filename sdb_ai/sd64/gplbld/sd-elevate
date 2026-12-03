@@ -3,6 +3,16 @@
 # sd-elevate - the single privileged helper for SD Core for Linux.
 #
 # START-HISTORY:
+# 3 Dec 26 dm - S.333 (owner, 3 Dec 2026: "Every zone, as Windows"): with firewalld, remote-api on / remote-ssh on add the port to EVERY ACTIVE zone,
+#               runtime and saved, no --reload; the zones SD added it to are recorded in /etc/sdcore/fw-zones and off / local remove it from exactly
+#               those (a zone that already admitted it is left alone and not recorded; no record at all is a pre-S.333 rule, removed from the default
+#               zone as before).  show counts a port missing from any active zone as "OFF on some networks" and names the zones.  With no active
+#               zone, or firewalld stopped, the default zone is used and said.  A zone closed by hand stays closed until the next explicit "on".
+#               ufw, which has no zones, is narrowed by address: with no rule for every address but allow rules "from" listed ones, show says
+#               "ON for some addresses only" and names them; on puts the rule for every address back and says so.
+# 3 Dec 26 dm - S.332 (audit D1): remote-ssh on with NO ACTIVE firewall (none installed, or ufw / firewalld inactive) is no longer refused: it takes
+#               SD's local-only drop-in out (ssh-forcecommand --not-local-only restarts sshd and checks sshd -T), saves the rule in an inactive
+#               firewall, and says that nothing else limits who connects.  An active firewall that admits everything, and off, are still refused.
 # 3 Dec 26 dm - S.327 (agreed with SD Core for Windows, its T1415): runin-as ... debug takes four more words, the IDE's hand-over (source path inside the
 #               account, the marked lines as ascending numbers, run-on 0 or 1, a 12-letter token), checked here and written as lines 3-6 of the ticket.
 # 3 Dec 26 dm - S.322 (account-work-spec P2, P3; the owner, 2 Dec 2026: "It is critical that sdsys be able to run programs as other users"): runin-as
@@ -517,7 +527,30 @@ ufw_delete_allow() {   # $1 port/proto
 ufw_add_allow() {   # $1 port/proto
   if [[ $DRY -eq 1 ]]; then printf '%s: ufw allow %s\n' "$PROG" "$1"; return 0; fi
   command -v ufw >/dev/null 2>&1 || { printf '%s: ufw is not installed; no rule was added - the listener alone decides\n' "$PROG"; return 0; }
-  step ufw allow "$1"
+  step ufw allow "$1" || return 1
+  # 3 Dec 26 S.333 (owner, 3 Dec 2026: the narrowing "available and documented ... for each of the four versions"): an administrator narrows ufw by
+  # address; only this explicit "on" puts the rule for every address back, so it says so.
+  [[ -n $(ufw_limited_from "$1") ]] && printf '%s: ufw now allows %s from EVERY address; the narrower rules (from %s) stay but no longer limit it.  To narrow it again: ufw delete allow %s, then ufw allow from NETWORK to any port %s proto %s\n' \
+    "$PROG" "$1" "$(ufw_limited_from "$1" | tr '\n' ' ' | sed 's/ $//')" "$1" "${1%/*}" "${1#*/}"
+  return 0
+}
+
+# 3 Dec 26 dm - S.333: ufw has no zones; an administrator narrows a door by ADDRESS (ufw delete allow 4247/tcp; ufw allow from 192.0.2.0/24 to any
+# port 4247 proto tcp).  SD keeps that choice: status says the door is ON for those addresses only (not OFF, not blocked), an upgrade does not put the
+# plain rule back (deletesdcore.sh notes "ufw: narrowed"), and only remote.ssh on / remote.api on re-add it.
+ufw_has_plain() {   # $1 port/proto: an allow rule for every address ("ufw allow 4247/tcp", "... to any port 4247", "from any"; for 22/tcp also OpenSSH)
+  local p=${1%/*} re
+  re="^ufw allow (in )?($1|$p)\$| port $p( |\$)"
+  [[ $1 == 22/tcp ]] && re="$re|^ufw allow (in )?OpenSSH\$| app OpenSSH( |\$)"
+  ufw_added | grep -E '^ufw allow ' | sed -E 's/ from any / /' | grep -Ev ' from ' | grep -Eq "$re"
+}
+ufw_limited_from() {   # $1 port/proto: the source addresses of the allow rules that name one ("from X to ... port N" or "app OpenSSH" for 22), one a line
+  local p=${1%/*} re
+  re="port $p( |\$)"
+  [[ $1 == 22/tcp ]] && re="(port 22|app OpenSSH)( |\$)"
+  ufw_added | grep -E "^ufw allow (in )?(on [^ ]+ )?(proto [a-z]+ )?from [^ ]+ to [^ ]+ " | grep -E " $re" \
+    | sed -E 's/^ufw allow (in )?(on [^ ]+ )?(proto [a-z]+ )?from ([^ ]+) .*/\4/' | grep -vx any
+  return 0
 }
 
 # 04 Oct 26 dm - FIREWALLD, the other front end besides ufw (owner, 4 Oct 2026); Debian and Ubuntu package it, so it
@@ -533,21 +566,110 @@ ufw_add_allow() {   # $1 port/proto
 # rule is.  A change is saved and then applied with --reload.
 fwd_running() { [[ $(firewall-cmd --state 2>/dev/null) == running ]]; }
 
-fwd_perm() {   # the saved configuration, running or not (root only)
+fwd_perm() {   # the saved configuration of the DEFAULT zone, running or not (root only); only the pre-S.333 removal below still asks it
   if fwd_running; then firewall-cmd --permanent "$@"; else firewall-offline-cmd "$@"; fi
 }
 
-fwd_state() {   # absent | inactive | active-deny | active-allow  (root only)
-  command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1 || { printf 'absent'; return; }
-  fwd_running || { printf 'inactive'; return; }
-  local zone target
-  zone=$(firewall-cmd --get-default-zone 2>/dev/null)
-  target=$(firewall-cmd --permanent --zone="$zone" --get-target 2>/dev/null)
-  if [[ $target == ACCEPT ]]; then printf 'active-allow'; else printf 'active-deny'; fi
+# 3 Dec 26 dm - S.333 (owner, 3 Dec 2026: "Every zone, as Windows").  firewalld applies a zone's rules only to the interfaces and sources bound to
+# that zone, so a rule in the default zone alone left an interface in another zone (a wifi connection in "home", a VPN in a zone of its own) shut,
+# while show said ON - the Linux twin of SD Core for Windows' Private-profile rule.  So: "open" adds the port to EVERY ACTIVE zone (firewall-cmd
+# --get-active-zones), runtime and saved, without a --reload (a reload would throw away the administrator's own runtime-only changes); every zone
+# SD added it to is written in SD_FWD_RECORD, and "close" removes it from exactly those zones and no other, so a rule SD did not add is never
+# taken out.  A zone that already admits the port (its own entry or range, the "ssh" service for 22, a target of ACCEPT) gets nothing and is
+# not recorded.  The reads count a port missing from ANY active zone as "OFF on some networks", SD Core for Windows' words.  With no active zone,
+# or firewalld stopped (firewall-offline-cmd), the default zone is used and the helper says so.
+SD_FWD_RECORD=/etc/sdcore/fw-zones            # "PORT/PROTO ZONE" a line; root's, 0644.  Fixed: never taken from the environment
+FWD_ZONES=()
+FWD_FALLBACK=
+FWD_COVER=
+FWD_MISSING=()
+
+fwd_zone_ok() { [[ $1 =~ ^[A-Za-z0-9_.-]+$ ]]; }   # a zone name as firewalld writes one; anything else read back is ignored
+
+fwd_load_zones() {   # sets FWD_ZONES: every active zone; with none active, or firewalld stopped, the default zone, and FWD_FALLBACK says why
+  local z
+  FWD_ZONES=()
+  FWD_FALLBACK=
+  if fwd_running; then
+    while read -r z _; do
+      fwd_zone_ok "$z" && FWD_ZONES+=("$z")
+    done < <(firewall-cmd --get-active-zones 2>/dev/null | grep -v '^[[:space:]]')
+    (( ${#FWD_ZONES[@]} )) && return 0
+    FWD_FALLBACK='firewalld has no active zone'
+    z=$(firewall-cmd --get-default-zone 2>/dev/null)
+  else
+    FWD_FALLBACK='firewalld is not running'
+    z=$(firewall-offline-cmd --get-default-zone 2>/dev/null)
+  fi
+  fwd_zone_ok "$z" && FWD_ZONES=("$z")
+  return 0
 }
 
-fwd_has_allow() {   # $1 port/proto; true if the saved default zone ALLOWS it (a range counts)
-  fwd_perm --query-port="$1" >/dev/null 2>&1
+fwd_fallback_note() {   # one line when fwd_load_zones fell back to the default zone
+  [[ -z $FWD_FALLBACK ]] || printf '%s: %s, so the default zone (%s) is used\n' "$PROG" "$FWD_FALLBACK" "${FWD_ZONES[0]:-none found}"
+}
+
+fwd_zperm() {   # $1 zone, then the rest: that zone's saved configuration, running or not (root only)
+  local z=$1; shift
+  if fwd_running; then firewall-cmd --permanent --zone="$z" "$@"; else firewall-offline-cmd --zone="$z" "$@"; fi
+}
+
+fwd_zone_allows() {   # $1 zone, $2 port/proto: the zone's saved configuration admits it - a target of ACCEPT, an entry or a range, or for 22/tcp the ssh service
+  [[ $(fwd_zperm "$1" --get-target 2>/dev/null) == ACCEPT ]] && return 0
+  fwd_zperm "$1" --query-port="$2" >/dev/null 2>&1 && return 0
+  [[ $2 == 22/tcp ]] && fwd_zperm "$1" --query-service=ssh >/dev/null 2>&1
+}
+
+fwd_zone_entry() {   # $1 zone, $2 port/proto: exactly that entry is in the zone's saved configuration (a range is not; see fwd_has_rule)
+  fwd_zperm "$1" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$2"
+}
+
+fwd_cover() {   # $1 port/proto: sets FWD_COVER all | some | none - how many of the zones fwd_load_zones names admit it - and FWD_MISSING, the zones that do not
+  local z n=0
+  fwd_load_zones
+  FWD_MISSING=()
+  for z in "${FWD_ZONES[@]}"; do
+    if fwd_zone_allows "$z" "$1"; then n=$((n+1)); else FWD_MISSING+=("$z"); fi
+  done
+  if (( n == 0 )); then FWD_COVER=none; elif (( ${#FWD_MISSING[@]} )); then FWD_COVER=some; else FWD_COVER=all; fi
+}
+
+fwd_state() {   # absent | inactive | active-deny | active-allow  (root only); active-allow only when EVERY active zone accepts everything
+  command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1 || { printf 'absent'; return; }
+  fwd_running || { printf 'inactive'; return; }
+  local z
+  fwd_load_zones
+  (( ${#FWD_ZONES[@]} )) || { printf 'active-deny'; return; }
+  for z in "${FWD_ZONES[@]}"; do
+    [[ $(firewall-cmd --permanent --zone="$z" --get-target 2>/dev/null) == ACCEPT ]] || { printf 'active-deny'; return; }
+  done
+  printf 'active-allow'
+}
+
+fwd_has_allow() {   # $1 port/proto; true if EVERY active zone (the default zone when none is) admits it in its saved configuration (a range counts)
+  fwd_cover "$1"
+  [[ $FWD_COVER == all ]]
+}
+
+fwd_record_zones() {   # $1 port/proto: the zones SD_FWD_RECORD says SD added it to, one per line
+  local z
+  [[ -f $SD_FWD_RECORD && ! -L $SD_FWD_RECORD ]] || return 0
+  awk -v p="$1" '$1 == p && NF == 2 { print $2 }' "$SD_FWD_RECORD" | while read -r z; do fwd_zone_ok "$z" && printf '%s\n' "$z"; done
+  return 0
+}
+
+fwd_record_set() {   # $1 add|drop, $2 port/proto, $3 zone: one line of SD_FWD_RECORD in or out, written by one rename; the file stays (a header) once made
+  local tmp dir=${SD_FWD_RECORD%/*}
+  [[ -L $SD_FWD_RECORD ]] && { printf '%s: %s is a symbolic link; not written\n' "$PROG" "$SD_FWD_RECORD" >&2; return 1; }
+  mkdir -p -m 0755 "$dir" || return 1
+  tmp=$(mktemp "$dir/.fw-zones.XXXXXX") || return 1
+  {
+    if [[ -f $SD_FWD_RECORD ]]; then grep -vxF -- "$2 $3" "$SD_FWD_RECORD"
+    else printf '# The firewalld zones SD Core added a rule to (sd-elevate, installsdcore.sh): "PORT/PROTO ZONE" a line.  Closing removes exactly these.\n'
+    fi
+    [[ $1 == add ]] && printf '%s %s\n' "$2" "$3"
+  } > "$tmp"
+  chmod 0644 "$tmp" && mv -f -- "$tmp" "$SD_FWD_RECORD" || { rm -f -- "$tmp"; return 1; }
 }
 
 # 04 Oct 26 dm - "ALLOWED" IS NOT "SD'S RULE".  Measured on a firewalld VM (Fedora 44, then supported):
@@ -556,33 +678,92 @@ fwd_has_allow() {   # $1 port/proto; true if the saved default zone ALLOWS it (a
 # 1025-4246/tcp and 4248-65535/tcp - a hole cut in a rule SD never made.  So a
 # rule is removed only when the exact entry is listed; whether the port is
 # reachable (api_show's verdict) still asks --query-port.
-fwd_has_rule() {   # $1 port/proto; true if exactly that entry is in the saved default zone
+fwd_has_rule() {   # $1 port/proto; true if exactly that entry is in the saved default zone (the pre-S.333 removal, with no SD_FWD_RECORD)
   fwd_perm --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1"
 }
 
-fwd_ssh_rules() {   # the saved default-zone entries that allow ssh, one per line
-  fwd_perm --query-port=22/tcp >/dev/null 2>&1 && echo "port 22/tcp"
-  fwd_perm --query-service=ssh >/dev/null 2>&1 && echo "service ssh"
+fwd_ssh_rules() {   # the saved entries that allow ssh in each active zone (the default zone when none is), one per line: "zone public: service ssh"
+  local z
+  fwd_load_zones
+  for z in "${FWD_ZONES[@]}"; do
+    fwd_zperm "$z" --query-port=22/tcp >/dev/null 2>&1 && echo "zone $z: port 22/tcp"
+    fwd_zperm "$z" --query-service=ssh >/dev/null 2>&1 && echo "zone $z: service ssh"
+  done
   return 0
 }
 
-fwd_add_allow() {   # $1 port/proto
-  if [[ $DRY -eq 1 ]]; then printf '%s: firewall-cmd --permanent --add-port=%s && firewall-cmd --reload\n' "$PROG" "$1"; return 0; fi
-  if fwd_running; then
-    step firewall-cmd --permanent --add-port="$1" && step firewall-cmd --reload
-  else
-    step firewall-offline-cmd --add-port="$1"
+fwd_add_allow() {   # $1 port/proto: into every active zone that does not already admit it, runtime and saved; each zone it goes into is recorded (S.333)
+  local z rt pm added=0 bad=0
+  if [[ $DRY -eq 1 ]]; then
+    printf '%s: firewall-cmd --zone=<every active zone not admitting %s> --add-port=%s, and the same --permanent; each zone recorded in %s\n' "$PROG" "$1" "$1" "$SD_FWD_RECORD"
+    return 0
   fi
+  fwd_load_zones
+  fwd_fallback_note
+  (( ${#FWD_ZONES[@]} )) || { printf '%s: firewalld named no zone; no rule was added for %s\n' "$PROG" "$1" >&2; return 1; }
+  for z in "${FWD_ZONES[@]}"; do
+    if fwd_zone_allows "$z" "$1"; then
+      printf '%s: firewalld zone %s already admits %s; nothing added there\n' "$PROG" "$z" "$1"
+      continue
+    fi
+    rt=1; pm=1
+    if fwd_running; then
+      step firewall-cmd --zone="$z" --add-port="$1" && rt=0
+      step firewall-cmd --permanent --zone="$z" --add-port="$1" && pm=0
+    else
+      rt=0
+      step firewall-offline-cmd --zone="$z" --add-port="$1" && pm=0
+    fi
+    (( rt == 0 && pm == 0 )) || bad=1
+    if (( rt == 0 || pm == 0 )); then
+      fwd_record_set add "$1" "$z" || { printf '%s: could not record zone %s in %s; remote off will not remove it there\n' "$PROG" "$z" "$SD_FWD_RECORD" >&2; bad=1; }
+      (( pm == 0 )) && added=$((added+1))
+    fi
+  done
+  printf '%s: firewalld: %s added to %d of %d zone(s): %s\n' "$PROG" "$1" "$added" "${#FWD_ZONES[@]}" "${FWD_ZONES[*]}"
+  # S.333 (owner's question, 3 Dec 2026: can an administrator lock a zone back down?): a zone closed by hand stays closed through status reads,
+  # reloads, upgrades and reinstalls; only this explicit "on" opens every zone again, so it says so.
+  (( bad == 0 )) || return 1
+  printf '%s: every active zone now admits %s, including any zone closed by hand before; to close one again: firewall-cmd --permanent --zone=ZONE --remove-port=%s and firewall-cmd --zone=ZONE --remove-port=%s\n' "$PROG" "$1" "$1" "$1"
+  return 0
 }
 
-fwd_delete_allow() {   # $1 port/proto
-  if [[ $DRY -eq 1 ]]; then printf '%s: firewall-cmd --permanent --remove-port=%s && firewall-cmd --reload  (if present)\n' "$PROG" "$1"; return 0; fi
-  if ! fwd_has_rule "$1"; then printf '%s: no firewalld rule for port %s; nothing to delete\n' "$PROG" "$1"; return 0; fi
-  if fwd_running; then
-    step firewall-cmd --permanent --remove-port="$1" && step firewall-cmd --reload
-  else
-    step firewall-offline-cmd --remove-port="$1"
+fwd_delete_allow() {   # $1 port/proto: out of exactly the zones SD_FWD_RECORD says SD added it to, runtime and saved (S.333); never a zone SD did not add it to
+  local z bad=0
+  local -a zones=()
+  if [[ $DRY -eq 1 ]]; then
+    printf '%s: firewall-cmd --zone=<each zone %s names for %s> --remove-port=%s, and the same --permanent  (if present)\n' "$PROG" "$SD_FWD_RECORD" "$1" "$1"
+    return 0
   fi
+  if [[ ! -e $SD_FWD_RECORD ]]; then
+    # No record: a rule from an install before S.333, which went to the default zone only.
+    if ! fwd_has_rule "$1"; then printf '%s: no firewalld rule for port %s; nothing to delete\n' "$PROG" "$1"; return 0; fi
+    if fwd_running; then
+      step firewall-cmd --permanent --remove-port="$1" && step firewall-cmd --reload
+    else
+      step firewall-offline-cmd --remove-port="$1"
+    fi
+    return
+  fi
+  mapfile -t zones < <(fwd_record_zones "$1")
+  if (( ${#zones[@]} == 0 )); then printf '%s: SD added no firewalld rule for %s; nothing to delete\n' "$PROG" "$1"; return 0; fi
+  for z in "${zones[@]}"; do
+    # The EXACT entry, runtime and saved: removing a port a range covers would cut a hole in a rule SD did not make (see fwd_has_rule).
+    if fwd_running && firewall-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1"; then
+      step firewall-cmd --zone="$z" --remove-port="$1" || bad=1
+    fi
+    if fwd_zone_entry "$z" "$1"; then
+      if fwd_running; then
+        step firewall-cmd --permanent --zone="$z" --remove-port="$1" || { bad=1; continue; }
+      else
+        step firewall-offline-cmd --zone="$z" --remove-port="$1" || { bad=1; continue; }
+      fi
+    else
+      printf '%s: firewalld zone %s no longer lists %s; nothing to delete there\n' "$PROG" "$z" "$1"
+    fi
+    fwd_record_set drop "$1" "$z" || bad=1
+  done
+  (( bad == 0 ))
 }
 
 # Which front end SD's rules go to: an active one first, then an installed one
@@ -604,6 +785,33 @@ fw_add_allow()    { fw; case $FW in ufw) ufw_add_allow "$1" ;; firewalld) fwd_ad
                     *) printf '%s: no firewall (ufw or firewalld) is installed; no rule was added - the listener alone decides\n' "$PROG" ;; esac; }
 fw_delete_allow() { fw; case $FW in ufw) ufw_delete_allow "$1" ;; firewalld) fwd_delete_allow "$1" ;;
                     *) printf '%s: no firewall (ufw or firewalld) is installed; no rule to delete\n' "$PROG" ;; esac; }
+# 3 Dec 26 dm - S.333: how widely the firewall admits a port - FW_COVER all | some | none, and FW_MISSING the firewalld zones that do not.
+# ufw has no zones: one rule covers every interface (all), or there is none.  For 22/tcp ufw counts its ssh rules, as ssh_show always did.
+FW_COVER=
+FW_MISSING=
+FW_LIMITED=
+fw_cover() {   # also FW_COVER=limited (ufw): no rule for every address, but rules for listed ones, in FW_LIMITED
+  fw
+  FW_COVER=none
+  FW_MISSING=
+  FW_LIMITED=
+  case $FW in
+    ufw)
+      if ufw_has_plain "$1"; then FW_COVER=all
+      else
+        FW_LIMITED=$(ufw_limited_from "$1" | tr '\n' ' ' | sed 's/ $//')
+        [[ -n $FW_LIMITED ]] && FW_COVER=limited
+      fi ;;
+    firewalld) fwd_cover "$1"; FW_COVER=$FWD_COVER; FW_MISSING=${FWD_MISSING[*]} ;;
+  esac
+  return 0
+}
+fw_zones_line() {   # firewalld: the zones a report counted; ufw: the addresses a narrowed rule admits
+  [[ -z $FW_LIMITED ]] || printf 'allowed from   : %s only\n' "$FW_LIMITED"
+  [[ $FW == firewalld ]] || return 0
+  printf 'firewalld zones: %s%s\n' "${FWD_ZONES[*]:-none}" "${FWD_FALLBACK:+ (the default zone: $FWD_FALLBACK)}"
+  [[ -z $FW_MISSING ]] || printf 'not allowed in : %s\n' "$FW_MISSING"
+}
 
 api_show() {
   if [[ $DRY -eq 1 ]]; then printf '%s: (dry run - state not read)\n' "$PROG"; return 0; fi
@@ -613,15 +821,23 @@ api_show() {
   listen=$(systemctl show -p Listen --value sdclient.socket 2>/dev/null | tr '\n' ' ')
   fw; fw=$(fw_state)
   rule=absent
-  [[ $fw != absent ]] && fw_has_allow "$SD_API_PORT/tcp" && rule=present
+  if [[ $fw != absent ]]; then
+    fw_cover "$SD_API_PORT/tcp"
+    case $FW_COVER in all) rule=present ;; some) rule='present in some zones only' ;; limited) rule='present for some addresses only' ;; esac
+  fi
   printf 'sdclient.socket: %s, %s\n' "${enabled:-unknown}" "${active:-unknown}"
   printf 'listening on   : %s\n' "${listen:-nothing}"
   printf 'firewall       : %s %s; a rule or range allowing %s/tcp %s\n' "$FW" "$fw" "$SD_API_PORT" "$rule"
+  [[ $fw != absent ]] && fw_zones_line
   if [[ $active != active ]]; then
     verdict=OFF
   elif [[ $listen == *0.0.0.0:$SD_API_PORT* ]]; then
     if [[ $fw == active-deny && $rule == absent ]]; then
       verdict="LISTENING ON EVERY ADDRESS BUT BLOCKED BY THE FIREWALL"
+    elif [[ $fw == active-deny && $FW_COVER == some ]]; then
+      verdict="OFF on some networks"
+    elif [[ $fw == active-deny && $FW_COVER == limited ]]; then
+      verdict="ON for some addresses only"
     else
       verdict=ON
     fi
@@ -670,9 +886,15 @@ ssh_show() {
   [[ $sshd == active ]] || sshd=$(systemctl is-active sshd 2>/dev/null)
   fw; fw=$(fw_state)
   rules=
-  [[ $fw != absent ]] && rules=$(fw_ssh_rules | tr '\n' ';')
+  FW_COVER=none
+  FW_MISSING=
+  if [[ $fw != absent ]]; then
+    rules=$(fw_ssh_rules | tr '\n' ';')
+    fw_cover 22/tcp
+  fi
   printf 'ssh server     : %s\n' "${sshd:-unknown}"
   printf 'firewall       : %s %s; rules allowing ssh: %s\n' "$FW" "$fw" "${rules:-none}"
+  [[ $fw != absent ]] && fw_zones_line
   local lonly=no
   [[ -x $SSH_FC ]] && [[ $("$SSH_FC" --local-only-state 2>/dev/null) == 'local-only: yes' ]] && lonly=yes
   printf 'listens on     : %s\n' "$([[ $lonly == yes ]] && echo 'this computer only (SD'"'"'s local-only file)' || echo 'the addresses sshd_config names')"
@@ -680,8 +902,12 @@ ssh_show() {
     verdict="OFF (sshd listens on this computer only)"
   elif [[ $fw != active-deny ]]; then
     verdict="NOT GATED BY THIS MACHINE'S FIREWALL"
-  elif [[ -n $rules ]]; then
+  elif [[ $FW_COVER == all ]]; then
     verdict=ON
+  elif [[ $FW_COVER == some ]]; then
+    verdict="OFF on some networks"     # 3 Dec 26 S.333: a firewalld zone that is active and does not admit 22 (SD Core for Windows' words)
+  elif [[ $FW_COVER == limited ]]; then
+    verdict="ON for some addresses only"   # 3 Dec 26 S.333: ufw narrowed by the administrator to listed source addresses
   else
     verdict=OFF
   fi
@@ -689,12 +915,17 @@ ssh_show() {
 }
 
 remote_ssh() {
-  local mode=$1 fw left
+  local mode=$1 fw= left nofw=0
   need_root
   [[ $mode == show ]] && { ssh_show; return 0; }
   if [[ $DRY -eq 0 ]]; then
     fw; fw=$(fw_state)
-    if [[ $fw != active-deny ]]; then
+    # 3 Dec 26 S.332 (audit D1): "on" with NO ACTIVE firewall - Debian 13 (none) and Ubuntu (ufw inactive) as shipped - is not refused: the one thing
+    # that keeps other computers out there is SD's own local-only drop-in, so on takes it out and says plainly that nothing else limits who connects.
+    # A firewall that is active but admits everything (active-allow) is still refused, and so is off with no active firewall: a rule there gates nothing.
+    if [[ $mode == on && ( $fw == absent || $fw == inactive ) ]]; then
+      nofw=1
+    elif [[ $fw != active-deny ]]; then
       printf '%s: REFUSED - the firewall (%s) is %s, so a rule for port 22 would gate nothing; nothing was changed\n' "$PROG" "$FW" "$fw" >&2
       ssh_show
       return 3
@@ -703,10 +934,18 @@ remote_ssh() {
   if [[ $mode == on ]]; then
     # 30 Nov 26 S.315: an ssh server the installer added for "local ssh access only" listens on 127.0.0.1 and ::1 alone (SD's
     # drop-in); a firewall rule would reach nothing, so the drop-in goes first.  off does not put it back: it moves the rule only.
+    # 3 Dec 26 S.332: ssh-forcecommand --not-local-only restarts the listener and asks sshd -T that it now listens beyond loopback (it fails if not).
     if [[ $DRY -eq 1 || -x $SSH_FC ]]; then
       step "$SSH_FC" --not-local-only || return 1
     fi
-    fw_add_allow 22/tcp || return 1
+    if (( nofw )); then
+      # An installed but inactive ufw or firewalld gets the rule in its saved configuration, as the installer's "local and remote" does, so turning
+      # it on later does not shut ssh out.  With none installed there is nothing to add it to.
+      if [[ $fw == inactive ]]; then fw_add_allow 22/tcp || return 1; fi
+      printf '%s: NO FIREWALL IS ACTIVE on this computer (%s: %s), so nothing but the ssh server itself limits who can connect to port 22\n' "$PROG" "$FW" "$fw"
+    else
+      fw_add_allow 22/tcp || return 1
+    fi
   else
     fw_delete_allow 22/tcp || return 1
     if [[ $DRY -eq 0 ]]; then

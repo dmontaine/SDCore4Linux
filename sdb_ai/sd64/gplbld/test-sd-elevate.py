@@ -3,6 +3,11 @@
 
 Written 09 Sep 26 for PRE_RELEASE 14.
 
+03 Dec 26 dm S.333 / S.332: the firewalld rows run on gplbld/fake-firewalld.sh, zone by zone, with the helper's whole firewall section lifted; F1-F13 keep
+their meaning, Z1-Z8 hold "every active zone" (open adds to each, records each; status says "OFF on some networks" and names the zone; a read changes
+nothing; close removes only the recorded zones), U5-U7 ufw narrowed by address ("ON for some addresses only"; on puts the rule back and says so), and
+N1-N2 remote_ssh on with no active firewall (the drop-in goes, said plainly) against an active firewall that admits everything (still refused).
+
 02 Nov 26 dm S.106 (the authenticator code is removed): the `mark` and `totp` families are gone with the marker gate and the totp-* verbs; the new `sdsys-ssh` family (sdsyssh_rows, SDSYSSH_MUTANTS)
 holds the one verb that replaced them.  `--selftest --only=sdsys-ssh` runs just it.
 
@@ -2086,65 +2091,177 @@ def main():
     # ---- rules - so a helper that asked the live firewall would fail F2, F4, F7.
     # ---- PATH is the fakes plus /usr/bin:/bin, so the host's /usr/sbin/ufw is
     # ---- not seen by fw_kind.
+    # ---- 3 Dec 26 (S.333): the fakes are gplbld/fake-firewalld.sh, which answers zone by zone from a state directory (saved set perm/<zone>,
+    # ---- runtime set rt/<zone>, the active zones, the default zone), so the rows below see WHICH zones a change touched.  F1-F13 keep
+    # ---- their meaning with the zones made explicit; Z1-Z8 are the every-active-zone rows, U5-U7 ufw narrowed by address, N1-N2 S.332.
+    # ---- The whole firewall section of the helper is lifted (ufw_state() up to the S.106 comment), with PROG, step and DRY defined first.
     fake_dir = tempfile.mkdtemp(prefix="sdelev-fwd-")
     try:
-        with open(os.path.join(fake_dir, "firewall-cmd"), "w") as f:
-            f.write("#!/bin/bash\n"
-                    "case \"$*\" in\n"
-                    "  --state) if [ \"$FAKE_FWD\" = running ]; then echo running; else echo 'not running'; exit 252; fi ;;\n"
-                    "  --get-default-zone) echo public ;;\n"
-                    "  '--permanent --zone=public --get-target') echo \"${FAKE_TARGET:-default}\" ;;\n"
-                    "  '--permanent --query-port=4247/tcp'|'--permanent --query-service=ssh') [ \"$FAKE_FWD\" = running ] ;;\n"
-                    "  '--permanent --list-ports') [ \"$FAKE_FWD\" = running ] || exit 252\n"
-                    "     if [ \"${FAKE_RANGE:-}\" = 1 ]; then echo '1025-65535/tcp 1025-65535/udp'; else echo '4247/tcp 4251/tcp'; fi ;;\n"
-                    "  *) exit 1 ;;\n"
-                    "esac\n")
-        with open(os.path.join(fake_dir, "firewall-offline-cmd"), "w") as f:
-            f.write("#!/bin/bash\n"
-                    "case \"$*\" in\n"
-                    "  --query-port=4247/tcp|--query-service=ssh) exit 0 ;;\n"
-                    "  *) exit 1 ;;\n"
-                    "esac\n")
+        bindir = os.path.join(fake_dir, "bin")
+        os.makedirs(bindir)
         for n in ("firewall-cmd", "firewall-offline-cmd"):
-            os.chmod(os.path.join(fake_dir, n), 0o755)
-        lift = ("eval \"$(sed -n '/^fwd_running()/p;/^fwd_perm()/,/^}/p;/^fwd_state()/,/^}/p;"
-                "/^fwd_has_allow()/,/^}/p;/^fwd_has_rule()/,/^}/p;/^fwd_ssh_rules()/,/^}/p;/^fw_kind()/,/^}/p' \"$1\")\"; "
-                "type fwd_state >/dev/null 2>&1 && type fwd_ssh_rules >/dev/null 2>&1 && type fw_kind >/dev/null 2>&1 "
+            os.symlink(os.path.join(HERE, "fake-firewalld.sh"), os.path.join(bindir, n))
+        with open(os.path.join(bindir, "systemctl"), "w") as f:
+            f.write("#!/bin/bash\necho active\n")
+        os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+        state = os.path.join(fake_dir, "fw")
+        rec = os.path.join(fake_dir, "fw-zones")
+        fc_log = os.path.join(fake_dir, "fc.log")
+        with open(os.path.join(fake_dir, "fake-fc"), "w") as f:
+            f.write("#!/bin/bash\necho \"$*\" >> \"$FC_LOG\"\n"
+                    "case $1 in --local-only-state) echo 'local-only: no' ;; --not-local-only) echo 'ssh-forcecommand: REMOVED - the drop-in' ;; esac\n")
+        os.chmod(os.path.join(fake_dir, "fake-fc"), 0o755)
+
+        def fw_setup(running, default, active, perm=None, rt=None, record=None):
+            shutil.rmtree(state, ignore_errors=True)
+            os.makedirs(os.path.join(state, "perm")); os.makedirs(os.path.join(state, "rt"))
+            open(os.path.join(state, "log"), "w").close()
+            if running:
+                open(os.path.join(state, "running"), "w").close()
+            with open(os.path.join(state, "default"), "w") as f:
+                f.write(default + "\n")
+            with open(os.path.join(state, "active"), "w") as f:
+                for i, z in enumerate(active):
+                    f.write(f"{z}{' (default)' if z == default else ''}\n  interfaces: eth{i}\n")
+            for d, sets in (("perm", perm or {}), ("rt", rt or {})):
+                for z, lines in sets.items():
+                    with open(os.path.join(state, d, z), "w") as f:
+                        f.write("".join(l + "\n" for l in lines))
+            if os.path.exists(rec):
+                os.remove(rec)
+            if record is not None:
+                with open(rec, "w") as f:
+                    f.write("# header\n" + "".join(l + "\n" for l in record))
+            if os.path.exists(fc_log):
+                os.remove(fc_log)
+
+        def zset(d, z):
+            p = os.path.join(state, d, z)
+            return open(p).read().splitlines() if os.path.exists(p) else []
+
+        def rec_lines():
+            return [l for l in open(rec).read().splitlines() if not l.startswith("#")] if os.path.exists(rec) else []
+
+        lift = ("PROG=sd-elevate; DRY=0; SD_API_PORT=4247; step() { printf '%s: %s\\n' \"$PROG\" \"$*\"; \"$@\"; }; "
+                "eval \"$(sed -n '/^ufw_state()/,/^# 02 Nov 26 dm - S.106/p' \"$1\")\"; "
+                "need_root() { :; }; SD_FWD_RECORD=$REC; SSH_FC=$FC; "
+                "type fwd_add_allow >/dev/null 2>&1 && type remote_ssh >/dev/null 2>&1 && type fw_kind >/dev/null 2>&1 "
                 "|| { echo 'NOT LIFTED'; exit 9; }; ")
         base = "/usr/bin" + os.pathsep + "/bin"
+
+        def lifted(call, with_fakes=True, extra_env=None):
+            env = dict(os.environ, PATH=(bindir + os.pathsep + base) if with_fakes else base,
+                       FAKE_FW=state, REC=rec, FC=os.path.join(fake_dir, "fake-fc"), FC_LOG=fc_log)
+            env.update(extra_env or {})
+            p = subprocess.run(["/bin/bash", "-c", lift + call, "lift", HELPER], capture_output=True, text=True, env=env)
+            return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+        P4247, P22 = "port 4247/tcp", "port 22/tcp"
+        RANGE = "port 1025-65535/tcp"
+        # (name, setup kwargs, call, want_rc, want_out exact or None, extra check on (out) or None, with_fakes)
         FWD_ROWS = [
-            ("F1 a stopped firewalld is 'inactive'", "fwd_state", 0, "inactive", "stopped", True),
-            ("F2 stopped: 4247/tcp found in the saved config", "fwd_has_allow 4247/tcp", 0, None, "stopped", True),
-            ("F3 stopped: a rule not configured is not found", "fwd_has_allow 443/tcp", 1, None, "stopped", True),
-            ("F4 stopped: the ssh service is reported, no port 22", "fwd_ssh_rules", 0, "service ssh", "stopped", True),
-            ("F5 running, zone target default -> active-deny", "fwd_state", 0, "active-deny", "running", True),
-            ("F6 running, zone target ACCEPT -> active-allow", "FAKE_TARGET=ACCEPT fwd_state", 0, "active-allow", "running", True),
-            ("F7 running: 4247/tcp read with --permanent", "fwd_has_allow 4247/tcp", 0, None, "running", True),
-            ("F8 fw_kind: no ufw, firewalld running -> firewalld", "fw_kind", 0, "firewalld", "running", True),
-            ("F9 fw_kind: neither installed -> none", "fw_kind", 0, "none", "stopped", False),
+            ("F1 a stopped firewalld is 'inactive'", dict(running=False, default="public", active=[]), "fwd_state", 0, "inactive", None, True),
+            ("F2 stopped: 4247/tcp found in the saved config", dict(running=False, default="public", active=[], perm={"public": [P4247]}),
+             "fwd_has_allow 4247/tcp", 0, None, None, True),
+            ("F3 stopped: a rule not configured is not found", dict(running=False, default="public", active=[], perm={"public": [P4247]}),
+             "fwd_has_allow 443/tcp", 1, None, None, True),
+            ("F4 stopped: the ssh service is reported, no port 22", dict(running=False, default="public", active=[], perm={"public": ["service ssh"]}),
+             "fwd_ssh_rules", 0, "zone public: service ssh", None, True),
+            ("F5 running, zone target default -> active-deny", dict(running=True, default="public", active=["public"]), "fwd_state", 0, "active-deny", None, True),
+            ("F6 running, zone target ACCEPT -> active-allow", dict(running=True, default="public", active=["public"], perm={"public": ["target ACCEPT"]}),
+             "fwd_state", 0, "active-allow", None, True),
+            ("F7 running: 4247/tcp read from the SAVED set, not the runtime one", dict(running=True, default="public", active=["public"], perm={"public": [P4247]}),
+             "fwd_has_allow 4247/tcp", 0, None, None, True),
+            ("F8 fw_kind: no ufw, firewalld running -> firewalld", dict(running=True, default="public", active=["public"]), "fw_kind", 0, "firewalld", None, True),
+            ("F9 fw_kind: neither installed -> none", dict(running=False, default="public", active=[]), "fw_kind", 0, "none", None, False),
             # 4 Oct 26: a zone can carry a range such as 1025-65535/tcp (measured on Fedora
             # Workstation, supported then).  ALLOWED is not SD'S RULE: removing 4247 there
             # split the distro's range.  Kept by S.105: firewalld is packaged on Debian and Ubuntu.
-            ("F10 Workstation range: 4247 allowed", "FAKE_RANGE=1 fwd_has_allow 4247/tcp", 0, None, "running", True),
-            ("F11 Workstation range: but no SD rule to remove", "FAKE_RANGE=1 fwd_has_rule 4247/tcp", 1, None, "running", True),
-            ("F12 SD's exact 4247/tcp entry is SD's rule", "fwd_has_rule 4247/tcp", 0, None, "running", True),
-            ("F13 4249/tcp is not claimed from the entries", "fwd_has_rule 4249/tcp", 1, None, "running", True),
+            ("F10 Workstation range: 4247 allowed", dict(running=True, default="public", active=["public"], perm={"public": [RANGE]}),
+             "fwd_has_allow 4247/tcp", 0, None, None, True),
+            ("F11 Workstation range: but no SD rule to remove", dict(running=True, default="public", active=["public"], perm={"public": [RANGE]}),
+             "fwd_has_rule 4247/tcp", 1, None, None, True),
+            ("F12 SD's exact 4247/tcp entry is SD's rule", dict(running=True, default="public", active=["public"], perm={"public": [P4247, "port 4251/tcp"]}),
+             "fwd_has_rule 4247/tcp", 0, None, None, True),
+            ("F13 4249/tcp is not claimed from the entries", dict(running=True, default="public", active=["public"], perm={"public": [P4247, "port 4251/tcp"]}),
+             "fwd_has_rule 4249/tcp", 1, None, None, True),
+            # S.333: every active zone.
+            ("Z1 open adds 4247/tcp to BOTH active zones, runtime and saved, and records both",
+             dict(running=True, default="public", active=["public", "home"]), "fwd_add_allow 4247/tcp", 0, None,
+             lambda o: all(P4247 in zset(d, z) for d in ("perm", "rt") for z in ("public", "home"))
+                       and rec_lines() == ["4247/tcp public", "4247/tcp home"] and "every active zone now admits" in o, True),
+            ("Z2 a zone that already admits it (its own range) gets nothing and is not recorded",
+             dict(running=True, default="public", active=["public", "work"], perm={"work": [RANGE]}), "fwd_add_allow 4247/tcp", 0, None,
+             lambda o: zset("perm", "work") == [RANGE] and rec_lines() == ["4247/tcp public"], True),
+            ("Z3 status: port missing from one active zone -> ssh 'OFF on some networks', the zone named",
+             dict(running=True, default="public", active=["public", "home"], perm={"public": [P22]}), "FW=firewalld; ssh_show", 0, None,
+             lambda o: "Remote ssh access is OFF on some networks." in o and "not allowed in : home" in o, True),
+            ("Z4 status: the API missing from one active zone -> 'OFF on some networks'",
+             dict(running=True, default="public", active=["public", "home"], perm={"public": [P4247]}),
+             "systemctl() { case $1 in show) echo 0.0.0.0:4247 ;; *) echo active ;; esac; }; FW=firewalld; api_show", 0, None,
+             lambda o: "The SD API is OFF on some networks." in o and "not allowed in : home" in o, True),
+            ("Z5 status reads change nothing: no add or remove reaches firewalld (a zone closed by hand stays closed)",
+             dict(running=True, default="public", active=["public", "home"], perm={"public": [P22]}), "FW=firewalld; ssh_show; fwd_ssh_rules", 0, None,
+             lambda o: not any(w in open(os.path.join(state, "log")).read() for w in ("--add-port", "--remove-port", "--reload")), True),
+            ("Z6 close removes only from the recorded zones; work's own entry and an unrecorded zone are untouched",
+             dict(running=True, default="public", active=["public", "home", "work"], perm={"public": [P22], "work": [P22]}, rt={"public": [P22], "work": [P22]},
+                  record=["22/tcp public"]), "fwd_delete_allow 22/tcp", 0, None,
+             lambda o: P22 not in zset("perm", "public") and P22 not in zset("rt", "public") and P22 in zset("perm", "work")
+                       and P22 in zset("rt", "work") and rec_lines() == [], True),
+            ("Z7 close: a recorded zone the administrator closed by hand is said and left, the record line dropped",
+             dict(running=True, default="public", active=["public", "home"], perm={"public": [P4247]}, record=["4247/tcp public", "4247/tcp home"]),
+             "fwd_delete_allow 4247/tcp", 0, None,
+             lambda o: P4247 not in zset("perm", "public") and "zone home no longer lists 4247/tcp" in o and rec_lines() == [], True),
+            ("Z8 no active zone: the default zone is used and the helper says so",
+             dict(running=True, default="dmz", active=[]), "fwd_add_allow 22/tcp", 0, None,
+             lambda o: P22 in zset("perm", "dmz") and "firewalld has no active zone, so the default zone (dmz) is used" in o, True),
+            # S.332: remote.ssh on with no active firewall.
+            ("N1 remote_ssh on, NO firewall: not refused, the local-only drop-in taken out, and it says nothing else limits who connects",
+             dict(running=False, default="public", active=[]), "FW=none; remote_ssh on", 0, None,
+             lambda o: os.path.exists(fc_log) and "--not-local-only" in open(fc_log).read() and "NO FIREWALL IS ACTIVE" in o and "REFUSED" not in o, False),
+            ("N2 remote_ssh on, a firewall active but admitting everything: still REFUSED (3), the drop-in left",
+             dict(running=True, default="public", active=["public"], perm={"public": ["target ACCEPT"]}), "FW=firewalld; remote_ssh on", 3, None,
+             lambda o: "REFUSED" in o and not (os.path.exists(fc_log) and "--not-local-only" in open(fc_log).read()), True),
         ]
-        for name, call, want_rc, want_out, state, with_fakes in FWD_ROWS:
-            path = (fake_dir + os.pathsep + base) if with_fakes else base
-            env = dict(os.environ, PATH=path, FAKE_FWD=state)
-            p = subprocess.run(["/bin/bash", "-c", lift + call, "lift", HELPER],
-                               capture_output=True, text=True, env=env)
-            out = (p.stdout or "").strip()
-            ok = p.returncode == want_rc and (want_out is None or out == want_out)
-            shown = out.replace("\n", " | ") if out else "(no output)"
-            print(f"  [{'PASS' if ok else 'FAIL'}] FWD    {name:60} | exit {p.returncode}: {shown}")
+        for name, setup, call, want_rc, want_out, check, with_fakes in FWD_ROWS:
+            fw_setup(**setup)
+            rc, out = lifted(call, with_fakes)
+            ok = rc == want_rc and (want_out is None or out.strip() == want_out) and (check is None or check(out))
+            shown = out.strip().replace("\n", " | ") if out.strip() else "(no output)"
+            print(f"  [{'PASS' if ok else 'FAIL'}] FWD    {name:60} | exit {rc}: {shown[:300]}")
             if ok:
                 passed += 1
             else:
                 failed += 1
-                failures.append(([call], "exit %d %r" % (want_rc, want_out),
-                                 "exit %d %r" % (p.returncode, out), p.stderr.strip()))
+                failures.append(([call], "exit %d %r" % (want_rc, want_out), "exit %d" % rc, out.strip()))
+
+        # S.333 with ufw: narrowed by ADDRESS (owner, 3 Dec 2026).  A fake ufw answers "show added" from UFW_RULES and "status verbose" active, deny.
+        with open(os.path.join(bindir, "ufw"), "w") as f:
+            f.write("#!/bin/bash\ncase \"$*\" in\n"
+                    "  'status verbose'|status) printf 'Status: active\\nDefault: deny (incoming), allow (outgoing)\\n' ;;\n"
+                    "  'show added') printf 'Added user rules:\\n%s\\n' \"$UFW_RULES\" ;;\n"
+                    "  'allow 22/tcp') echo ADDED-PLAIN ;;\n  *) exit 1 ;;\nesac\n")
+        os.chmod(os.path.join(bindir, "ufw"), 0o755)
+        narrow22 = "ufw allow from 192.0.2.0/24 to any port 22 proto tcp"
+        UFW_NARROW = [
+            ("U5 ufw narrowed by address: ssh is 'ON for some addresses only', the addresses named (not OFF, not a fault)",
+             narrow22, "FW=ufw; ssh_show", 0, lambda o: "Remote ssh access is ON for some addresses only." in o and "allowed from   : 192.0.2.0/24 only" in o),
+            ("U6 ufw with its rule for every address: ssh is ON (the narrowing rows do not change the plain case)",
+             "ufw allow 22/tcp", "FW=ufw; ssh_show", 0, lambda o: "Remote ssh access is ON." in o),
+            ("U7 ufw narrowed, then the explicit 'on': the rule for every address goes back and it says so",
+             narrow22, "FW=ufw; ufw_add_allow 22/tcp", 0, lambda o: "ADDED-PLAIN" in o and "from EVERY address" in o and "192.0.2.0/24" in o),
+        ]
+        for name, rules, call, want_rc, check in UFW_NARROW:
+            fw_setup(running=False, default="public", active=[])
+            rc, out = lifted(call, True, {"UFW_RULES": rules})
+            ok = rc == want_rc and check(out)
+            shown = out.strip().replace("\n", " | ") if out.strip() else "(no output)"
+            print(f"  [{'PASS' if ok else 'FAIL'}] UFW    {name:60} | exit {rc}: {shown[:300]}")
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+                failures.append(([call], "exit %d" % want_rc, "exit %d" % rc, out.strip()))
     finally:
         shutil.rmtree(fake_dir, ignore_errors=True)
 

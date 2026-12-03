@@ -2405,26 +2405,43 @@ fw_kind() {
     elif command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1; then echo firewalld
     else echo none; fi
 }
+# 3 Dec 26 - S.333: sd-elevate adds SD's rule to EVERY ACTIVE firewalld zone (the default zone when none is active, or firewalld is
+#   stopped), so these read and set every such zone: present / allowed means in ALL of them, as remote-* show counts it.
+fwd_zones() {
+    local z=""
+    fwd_up && z=$(firewall-cmd --get-active-zones 2>/dev/null | grep -v '^[[:space:]]' | awk '{ print $1 }')
+    if [ -z "$z" ]; then z=$(fwd_saved --get-default-zone 2>/dev/null); fi
+    printf '%s\n' $z
+}
 fw_rule_present() {   # fw_rule_present PORT/PROTO
+    local z
     case "$(fw_kind)" in
         ufw) ufw_rule_present "$1" ;;
-        firewalld) fwd_saved --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1" ;;
+        firewalld)
+            for z in $(fwd_zones); do fwd_saved --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1" || return 1; done
+            [ -n "$(fwd_zones)" ] ;;
         *) return 1 ;;
     esac
 }
 fw_port_allowed() {   # fw_port_allowed PORT/PROTO
+    local z
     case "$(fw_kind)" in
         ufw) ufw_rule_present "$1" ;;
-        firewalld) fwd_saved --query-port="$1" >/dev/null 2>&1 ;;
+        firewalld)
+            for z in $(fwd_zones); do fwd_saved --zone="$z" --query-port="$1" >/dev/null 2>&1 || return 1; done
+            [ -n "$(fwd_zones)" ] ;;
         *) return 1 ;;
     esac
 }
 fw_rule_set() {   # fw_rule_set PORT/PROTO yes|no - make SD's exact entry present or absent
+    local z
     case "$(fw_kind)" in
         ufw) if [ "$2" = yes ]; then ufw allow "$1" >/dev/null; elif ufw_rule_present "$1"; then ufw delete allow "$1" >/dev/null; fi ;;
         firewalld)
-            if [ "$2" = yes ]; then fwd_saved --add-port="$1" >/dev/null 2>&1
-            elif fw_rule_present "$1"; then fwd_saved --remove-port="$1" >/dev/null 2>&1; fi
+            for z in $(fwd_zones); do
+                if [ "$2" = yes ]; then fwd_saved --zone="$z" --add-port="$1" >/dev/null 2>&1
+                elif fwd_saved --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$1"; then fwd_saved --zone="$z" --remove-port="$1" >/dev/null 2>&1; fi
+            done
             if fwd_up; then firewall-cmd -q --reload 2>/dev/null; fi ;;
     esac
     return 0
