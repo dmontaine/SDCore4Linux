@@ -789,6 +789,11 @@ if [ "$keep_accts" = "DELETE" ]; then
         sudo userdel sdsys
         echo "Removed sdsys user."
     fi
+    # 3 Dec 26 dm - S.322 (account-work-spec P3): and sdrunin, the identity group accounts' programs run as under run.in run; kept with the accounts.
+    if id sdrunin &>/dev/null; then
+        sudo userdel sdrunin
+        echo "Removed sdrunin user."
+    fi
     # 02 Nov 26 dm - S.102: the installer's CRONDENY block put the line "sdsys" in /etc/cron.deny and /etc/at.deny; with the user gone, the line goes
     #            too (that line only; a deny file left empty by it was the installer's own and is removed).  Kept accounts keep the sdsys user, and its deny.
     for dny in /etc/cron.deny /etc/at.deny; do

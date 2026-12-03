@@ -18,6 +18,7 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.322 (account-work-spec P3): sd -A<group account> as sdrunin enters when the process holds the account's group (the root helper's runin-as).
 * 02 Dec 26 dm S.319 (account-work-spec B1, P1): a phantom of the sdsys OS user without the flag stays in the account it was started in; the edit
 *              gates are loaded here and again by every LOGTO (the entered account decides, owner 2 Dec), no longer at sign-on only.
 * 23 Nov 26 dm The sign-on banner says "SD Core for Linux, version LC2.0-0" ("String Database" is shown nowhere; owner 22 Nov).
@@ -433,7 +434,11 @@ deffun is_grp_member(user,group) calling '!is_grp_member'
 
 * rev 0.9.0 *  user must be a member of ACCOUNT's linux group to access ACCOUNT
 *
-         if  not(is_grp_member(lgn.id,acc.rec<ACC$GROUP>)) then  
+* 3 Dec 26 dm - S.322 (account-work-spec P3): sdrunin, the no-login identity a group account's program runs as under the administrator's
+*   run.in run, is a member of no account group in /etc/group; the root helper (sd-elevate runin-as) gives the process that one account's
+*   group and sdusers, nothing else.  For sdrunin, and only for it, the process holding the account's group is the membership (K$IN.GROUP
+*   asks the process's own groups).  No other user's test changes.
+         if  not(is_grp_member(lgn.id,acc.rec<ACC$GROUP>)) and not(lgn.id = 'sdrunin' and kernel(K$IN.GROUP, acc.rec<ACC$GROUP>)) then
             display sysmsg(10003) ;* User not allowed in requested account
             audit.reason = 'not a member of the account group'
             goto terminate.connection

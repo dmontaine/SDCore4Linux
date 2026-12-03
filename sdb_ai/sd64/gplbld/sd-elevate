@@ -3,6 +3,10 @@
 # sd-elevate - the single privileged helper for SD Core for Linux.
 #
 # START-HISTORY:
+# 3 Dec 26 dm - S.322 (account-work-spec P2, P3; the owner, 2 Dec 2026: "It is critical that sdsys be able to run programs as other users"): runin-as
+#                ACCOUNT PATH FILE PROGRAM run|debug, sdsys only, starts `sd -A<account> "RUN|DEBUG <file> <program>"` in the account's directory
+#                through setpriv as the account's own user (a user account) or as the installer's no-login sdrunin with only the account's group and
+#                sdusers (a group account).  The functions are between "# BEGIN runin_as_functions" and its END for gplbld/test-runinas-units.py.
 # 30 Nov 26 dm - S.315 (owner, 30 Nov 2026: "Yes, like Windows"): remote-ssh on first takes out the local-only drop-in an install wrote for an ssh server
 #                it added ("$SSH_FC --not-local-only"), so the rule it adds reaches a server that listens for other computers; off does not put it back.
 #                remote-ssh show says where sshd listens, and OFF while the drop-in is there.
@@ -254,6 +258,9 @@ sd-elevate - SD Core's privileged helper.  Invoked through sudo by SD.
   sd-elevate [--dry-run] sdsys-session
                                   (a listed user's ssh login from this computer becomes sd as the sdsys user; no argument, the
                                   caller is from sudo and the facts from the operating system)
+  sd-elevate [--dry-run] runin-as <account> <account directory> <file> <program> run | debug
+                                  (the administrator's run.in run / debug: sd runs that one program in the account as the
+                                  account's own Linux user, or for a group account as sdrunin with the account's group; sdsys only)
   sd-elevate [--dry-run] cred-own query | verify | set   (the caller's own SD
                                   password; verify reads 1 line, set 7, on stdin)
   sd-elevate [--dry-run] netcred-dir            (makes the caller's own /var/lib/sd-net/<user>, mode 0700, for
@@ -1047,6 +1054,77 @@ sdsys_session() {
   logger -t sd-elevate "sdsys-session: $SL_USER admitted (logind session $SL_SESSION, ssh from loopback): ${cmd[*]}" 2>/dev/null || true
   exec "${cmd[@]}"
 }
+
+# BEGIN runin_as_functions
+# 3 Dec 26 dm - S.322 (account-work-spec P2 and P3, agreed with SD Core for Windows 2 Dec 2026; the owner, 2 Dec: "It is critical that sdsys be
+#   able to run programs as other users.  The whole purpose of being able to logto another user is to be able to test programs as that user.
+#   Same with group accounts").  RUNIN-AS ACCOUNT PATH FILE PROGRAM run|debug: SDSYS's run.in starts ONE program of an account in a separate
+#   sd process WHOSE OS IDENTITY IS THE ACCOUNT'S, so that the account's own switches apply in full, SH and OS.EXECUTE included, and nothing of
+#   the sdsys user's reach does.  Only the sdsys user may ask (sudo's caller; sdsys_login_gate has already asked that its login was sdsys's own).
+#   ACCOUNT is a valid name; PATH must be EXACTLY that account's directory in the accounts root - <root>/user_accounts/ACCOUNT or
+#   <root>/group_accounts/ACCOUNT, canonical; FILE and PROGRAM are plain words (a-z 0-9 . _ -, a letter or digit first).
+#     a USER account: the account's own Linux user ACCOUNT (an SD user: require_sd_user), group sdu_ACCOUNT, its own groups (--init-groups);
+#     a GROUP account (P3): the installer's no-login user sdrunin, group sdg_ACCOUNT (shared: sdusers), and ONLY that group and sdusers as its
+#       supplementary groups - never sdrunin's other memberships - so every member's programs see the same access.
+#   The new process is `sd -A<account> "RUN <file> <program>"` (or DEBUG) in the account's directory, with an empty environment but TERM,
+#   HOME, USER, LOGNAME and PATH, through setpriv: no shell between.  It inherits the caller's terminal, so its output and the debugger
+#   are SDSYS's screen, and the helper ends when it ends.  Nothing else is passed: the sentence is built here from the checked words.
+runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
+  local acct=$1 path=$2 file=$3 prog=$4 mode=$5 real root rel user group sp t verb suid sdsys_uid_v
+  local -a gopts
+  require_name "account" "$acct"
+  [[ $acct != sdsys ]] || die "runin-as: sdsys is not run as another account"
+  [[ $file =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
+  [[ $prog =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
+  case $mode in
+    run)   verb=RUN ;;
+    debug) verb=DEBUG ;;
+    *) die "runin-as: the mode is run or debug, not '$mode'" ;;
+  esac
+  if [[ $DRY -ne 1 ]]; then
+    suid=${SUDO_UID:-}
+    sdsys_uid_v=$(id -u sdsys 2>/dev/null) || die "runin-as: the user sdsys does not exist"
+    [[ -n $suid && $suid == "$sdsys_uid_v" ]] || die "runin-as is the administrator's (sudo's caller must be sdsys): nothing was started"
+  fi
+  resolve_in_accounts_root "$path"
+  rel=${real#"$root"/}
+  case $rel in
+    "user_accounts/$acct")
+      require_sd_user "$acct"
+      user=$acct
+      group=sdu_$acct
+      getent group "$group" >/dev/null 2>&1 || die "runin-as: the group $group does not exist"
+      gopts=(--init-groups)
+      ;;
+    "group_accounts/$acct")
+      user=sdrunin
+      getent passwd sdrunin >/dev/null 2>&1 || die "runin-as: the user sdrunin does not exist (the installer makes it): nothing was started"
+      # the shared account's files are the group sdusers'; its register group sdg_shared is held too, as the entry test asks it
+      if [[ $acct == shared ]]; then group=sdusers; else group=sdg_$acct; fi
+      getent group "sdg_$acct" >/dev/null 2>&1 || die "runin-as: the group sdg_$acct does not exist"
+      gopts=("--groups=sdg_$acct,sdusers")
+      ;;
+    *)
+      die "runin-as: '$real' is not the directory of the account '$acct' ($root/user_accounts/$acct or $root/group_accounts/$acct)"
+      ;;
+  esac
+  sp=$(command -v setpriv) || die "setpriv (util-linux) is not installed: nothing was started"
+  [[ -x $SD_SYS_ROOT_REAL/bin/sd ]] || die "$SD_SYS_ROOT_REAL/bin/sd is not installed: nothing was started"
+  cmd=(env -i)
+  t=${TERM:-}
+  [[ $t =~ ^[A-Za-z0-9._+-]{1,64}$ ]] && cmd+=("TERM=$t")
+  cmd+=("HOME=$real" "USER=$user" "LOGNAME=$user" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        "$sp" "--reuid=$user" "--regid=$group" "${gopts[@]}" -- "$SD_SYS_ROOT_REAL/bin/sd" "-A$acct" "$verb $file $prog")
+  if [[ $DRY -eq 1 ]]; then
+    printf '%s: %s (in %s)\n' "$PROG" "${cmd[*]}" "$real"
+    exit 0
+  fi
+  need_root
+  cd -- "$real" || die "could not enter $real: nothing was started"
+  logger -t sd-elevate "runin-as: $acct $mode $file $prog as $user:$group" 2>/dev/null || true
+  exec "${cmd[@]}"
+}
+# END runin_as_functions
 
 # ---------------------------------------------------------------- validation
 
@@ -3196,6 +3274,11 @@ case $verb in
   sdsys-session)
     [[ $# -eq 0 ]] || die "sdsys-session takes no argument"
     sdsys_session
+    ;;
+
+  runin-as)
+    [[ $# -eq 5 ]] || die "runin-as needs <account> <account directory> <file> <program> run|debug"
+    runin_as "$1" "$2" "$3" "$4" "$5"
     ;;
 
   *)

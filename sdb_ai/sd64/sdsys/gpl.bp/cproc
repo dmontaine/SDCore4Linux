@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.322 (account-work-spec P2): run.in run, and run.in debug, start the program in a process of its own as the account's OS identity
+*              (sd-elevate runin-as); this session does not enter the account for them.  Message 14198 when it ends with a status.
 * 02 Dec 26 dm S.319 (account-work-spec B1, P1; Windows leads): LOGTO is the entered account.  The administrator flag is off outside SDSYS; the mark
 *              K$OS.SDSYS.USER (174) admits LOGTO SDSYS and puts the flag back, and is what makes a LOGTO the administrator's (no LOGIN, the prompt);
 *              a marked session away from SDSYS takes LOGTO only typed at the prompt (14190); the edit gates are loaded at LOGTO (load.edit.gates);
@@ -3379,6 +3381,7 @@ set.account.umask:
 *   run.in account basic file program [debugging] [no.query]      run.in account catalog file program [local] [no.query]
 *   run.in account decatalog program                              run.in account delete.catalog program [local]
 *   run.in account debug file program                             run.in account compile.dict file item
+*   run.in account run file program        (3 Dec 26, S.322: run and debug run in a process of their own as the account's OS identity; see below)
 *
 * THE COMMAND IS BUILT HERE FROM CHECKED WORDS AND IS NEVER THE TEXT THAT WAS TYPED: the account and every name are one plain word (a-z, 0-9, dot, dash, underscore; a letter or digit
 * first; not an SD keyword; at most 64 characters), each option is on the command's own list, a file is a file in that account's VOC.  Not LOGTO: the account's LOGIN paragraph is NOT run
@@ -3434,7 +3437,7 @@ int.runin:
    ri.rest = downcase(trim(ri.rest))
    ri.nwords = dcount(ri.rest, ' ')
    if ri.rest = '' or ri.nwords < 3 or ri.nwords > 8 then
-      display sysmsg(11447)   ;* run.in account command name ...
+      display sysmsg(14199)   ;* run.in account command name ... (3 Dec 26, S.322: 11447's list with run; 11447 stays Solo's text too)
       unwinding = 2
       return
    end
@@ -3455,6 +3458,8 @@ int.runin:
          ri.n.names = 1 ; ri.opts = 'local'
       case ri.cmd = 'debug'
          ri.n.names = 2
+      case ri.cmd = 'run'                 ;* 3 Dec 26, S.322: as the account (P2), with debug
+         ri.n.names = 2
       case ri.cmd = 'compile.dict'
          ri.n.names = 2
    end case
@@ -3465,7 +3470,7 @@ int.runin:
       return
    end
    if ri.nwords < 2 + ri.n.names then
-      display sysmsg(11447)
+      display sysmsg(14199)
       unwinding = 2
       return
    end
@@ -3539,6 +3544,29 @@ int.runin:
       display sysmsg(14070, ri.bad[1, 40], ri.acct)   ;* run.in: %1 is not SD's own entry in the VOC of account %2; nothing was run
       void kernel(K$AUDIT, 'run.in refused account=' : ri.acct : ' word=' : ri.bad[1, 40] : ' reason=' : ri.why)
       unwinding = 2
+      return
+   end
+
+* 3 Dec 26 dm - S.322 (account-work-spec P2, agreed with SD Core for Windows 2 Dec; the owner, 2 Dec: "It is critical that sdsys be able to run
+*   programs as other users").  RUN AND DEBUG RUN AS THE ACCOUNT, IN A PROCESS OF THEIR OWN.  This session (the sdsys OS user) does not enter the
+*   account at all: the root helper (sd-elevate runin-as) starts `sd -A<account> "RUN|DEBUG <file> <program>"` in the account's directory as the
+*   account's own Linux user, or for a group account as sdrunin holding only the account's group (P3).  There the account's switches apply in
+*   full, SH and OS.EXECUTE included, the flag is off and the edit gates are the account's: what its users have, and nothing of sdsys's reach.
+*   The process has this session's terminal, so its output and the debugger are on the administrator's screen, and run.in is back when it ends.
+*   The words were checked above (plain names, SD's own run / debug in the account's VOC); the helper checks the directory is the account's.
+   if ri.cmd = 'run' or ri.cmd = 'debug' then
+      ri.file = field(ri.rest, ' ', 3)
+      ri.prog = field(ri.rest, ' ', 4)
+      if index(acc.rec, "'", 1) then
+         display sysmsg(11484, ri.acct[1, 40])   ;* %1 is not a registered account
+         unwinding = 2
+         return
+      end
+      void kernel(K$AUDIT, 'run.in begin account=' : ri.acct : ' command=' : ri.cmd : ' ' : ri.file : ' ' : ri.prog : ' as=account')
+      os.execute "sudo -n /usr/local/sbin/sd-elevate runin-as '" : ri.acct : "' '" : acc.rec : "' '" : ri.file : "' '" : ri.prog : "' " : ri.cmd
+      ri.status = os.error()
+      void kernel(K$AUDIT, 'run.in end account=' : ri.acct : ' as=account status=' : ri.status)
+      if ri.status # 0 then display sysmsg(14198, ri.acct, ri.status)   ;* run.in: the program in account %1 ended with status %2
       return
    end
 

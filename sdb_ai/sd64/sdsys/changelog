@@ -1,6 +1,23 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  RUN.IN RUN, AND RUN.IN DEBUG, RUN THE PROGRAM AS THE ACCOUNT'S OWN USER.
+
+             What        - run.in <account> run <file> <program> is new: the administrator runs one program of another
+                           account and is back in SDSYS when it ends.  It, and run.in <account> debug, now start the
+                           program in a separate sd process as the account's own Linux user, or, for a group account,
+                           as the new no-login user sdrunin holding only that account's group.  There the account's
+                           own switches apply in full, SH and OS.EXECUTE included, as for its users; the output and
+                           the debugger are on the administrator's screen.  The installer makes sdrunin; the
+                           uninstaller removes it when it removes the accounts.
+             Why         - the owner (2 Dec 2026): "It is critical that sdsys be able to run programs as other users.
+                           The whole purpose of being able to logto another user is to be able to test programs as
+                           that user.  Same with group accounts".  A program that needs OS.EXECUTE can now be tested by
+                           the administrator exactly as its users run it.  SD Core for Windows does the same.
+             Does NOT    - Give the program anything of the administrator's: it has the account's rights only.  It
+                           does not run in a suspended account (the account's own sign-on refuses it).  run.in's other
+                           commands (basic, catalog, decatalog, delete.catalog, compile.dict) are unchanged.
+
 2 Dec 26  WHAT SDSYS MAKES INSIDE AN ACCOUNT BELONGS TO THAT ACCOUNT.
 
              What        - A file or record SDSYS writes into another account is given to that account: for a user

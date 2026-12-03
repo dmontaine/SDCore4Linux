@@ -4976,8 +4976,6 @@ cited by: `setserver`
 run.in account command name ...; the commands are basic, catalog, decatalog, delete.catalog, debug and compile.dict
 ```
 
-cited by: `cproc`
-
 ### msg:11448
 > kind=message tier=reference since=- src=sdsys/messages/11448:1#312a4fb5
 
@@ -11205,6 +11203,24 @@ Copy this record to another account?
 ```
 
 cited by: `tool_entries`
+
+### msg:14198
+> kind=message tier=reference since=- src=sdsys/messages/14198:1#0e84f85f
+
+```
+run.in: the program in account %1 ended with status %2 (it ran as the account's own user; an earlier line says why)
+```
+
+cited by: `cproc`
+
+### msg:14199
+> kind=message tier=reference since=- src=sdsys/messages/14199:1#a1037891
+
+```
+run.in account command name ...; the commands are basic, catalog, decatalog, delete.catalog, debug, run and compile.dict
+```
+
+cited by: `cproc`
 
 ### msg:1420
 > kind=message tier=reference since=- src=sdsys/messages/1420:1#b40bcf27

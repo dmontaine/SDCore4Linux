@@ -1506,6 +1506,16 @@ if ! getent passwd sdai &>/dev/null; then
 else
   echo "User sdai already exists."
 fi
+# 3 Dec 26 dm - S.322 (account-work-spec P3, agreed with SD Core for Windows, whose sdrunin it is): the OS user sdrunin, the identity a GROUP
+#   account's program runs as when the administrator runs it with run.in run or debug (sd-elevate runin-as gives it the account's group and
+#   sdusers, nothing else).  A system user in sdusers, no login shell, no home: nobody signs in as it, and only the root helper starts a process
+#   as it.  Kept with the accounts on an uninstall that keeps them (files a program made in a group account may be its), like sdsys.
+if ! getent passwd sdrunin &>/dev/null; then
+  echo "Creating user: sdrunin."
+  sudo useradd --system -g sdusers -G sdusers --shell /usr/sbin/nologin --home-dir /nonexistent --no-create-home sdrunin
+else
+  echo "User sdrunin already exists."
+fi
 sudo usermod -a -G sdusers root
 # Modified by Composer AI - 2026/06/10.
 # Use sdusers as primary group (-g). Remove orphan sdsys group when no user

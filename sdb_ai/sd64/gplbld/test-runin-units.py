@@ -42,9 +42,9 @@ SOLO_MESSAGES = "/home/don/SDCoreProject/SDCore4LinuxSolo/sdb_ai/sd64/sdsys/mess
 REGRESS = os.path.join(HERE, "regress.sh")
 RMAP = os.path.join(HERE, "regress-map.txt")
 
-COMMANDS = ["basic", "catalog", "decatalog", "delete.catalog", "debug", "compile.dict"]
+COMMANDS = ["basic", "catalog", "decatalog", "delete.catalog", "debug", "run", "compile.dict"]   # 3 Dec 26 (S.322): run, as the account (P2), with debug
 SWITCHES = ["K$SH", "K$OS.EXEC", "K$SD.ACCOUNTS", "K$NET", "K$SHARED.READ", "K$SHARED.WRITE"]
-NEW_MESSAGES = [11447, 11448, 11449, 11176, 11177, 11178, 11241, 11242]
+NEW_MESSAGES = [14199, 11448, 11449, 11176, 11177, 11178, 11241, 11242]   # 3 Dec 26 (S.322): the usage is 14199 (11447 with run), 11447 left as Solo has it
 BASIC = os.path.join(SD64, "sdsys", "gpl.bp", "basic")
 PARSERH = os.path.join(SD64, "sdsys", "syscom", "parser.h")
 KW_NEWVOC = os.path.join(SD64, "sdsys", "newvoc", "no.catalog")
@@ -134,7 +134,7 @@ def checks(src, voc_text, newvoc_names, extra=None):
         "save_path": first(run, "ri.path = ospath('', os$cwd)"),
         "save_sw": first(run, "ri.sw = kernel(K$SH, -1)"),
         "active": first(run, "ri.active = 1"),
-        "begin": first(run, "'run.in begin account='"),
+        "begin": first(run, "'run.in begin account=' : ri.acct : ' command=' : ri.sentence"),   # 3 Dec 26 (S.322): the in-process begin; run and debug audit their own (test-runinas-units C1)
         "cd": first(run, "if not(ospath(acc.rec, OS$CD)) then"),
         "switches": first(run, "gosub load.account.switches"),
         "filechk": first(run, "if ri.n.names = 2 then"),
@@ -156,7 +156,7 @@ def checks(src, voc_text, newvoc_names, extra=None):
 
     # ---- the list, the sentence and the words ---------------------------------------------------------------------------
     cases = re.findall(r"case ri\.cmd = '([^']+)'", "\n".join(s for n, s in run))
-    ck("R8 the commands are exactly basic, catalog, decatalog, delete.catalog, debug and compile.dict", sorted(cases) == sorted(COMMANDS), "found %s" % cases)
+    ck("R8 the commands are exactly basic, catalog, decatalog, delete.catalog, debug, run (S.322) and compile.dict", sorted(cases) == sorted(COMMANDS), "found %s" % cases)
     assigns = [s for n, s in run if re.match(r"new\.sentence\s*=", s)]
     ck("R9 the only sentence the verb runs is the one built from checked words (new.sentence = ri.sentence, once)", assigns == ["new.sentence = ri.sentence"], "%s" % assigns)
     sent = re.findall(r"(ri\.sentence\s*:?=[^\n]*)", "\n".join(s for n, s in run))
