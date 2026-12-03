@@ -170,12 +170,14 @@ def checks(s):
 
     i_adm = lh.find("kernel(K$ADMINISTRATOR, -1)")
     i_dir = lh.find("entries = dir(src)")
-    i_lt = lh.find("execute 'logto shared' capturing lt")
-    ck("P7 LOAD.HELP asks for the administrator before it reads the directory, and enters the shared account only after that",
+    # 2 Dec 26 (S.319, account-work-spec B1): after a LOGTO the session is the entered account, without the flag, and the way back is taken only typed
+    #   at the prompt; so LOAD.HELP no longer enters the shared account: it opens context.help by the register's path and !acc_mkfile makes it.
+    i_lt = lh.find("hpath = parse.pathname.tokens(arec<ACC$PATH>) : @ds : 'context.help'")
+    ck("P7 LOAD.HELP asks for the administrator before it reads the directory, and reaches the shared account (by its register path) only after that",
        0 < i_adm < i_dir < i_lt and "stop sysmsg(2001)" in lh[i_adm:i_adm + 120], repr((i_adm, i_dir, i_lt)))
     execs = re.findall(r"execute\s+('[^']*'(?:\s*:\s*\w+)?)", lh)
-    ck("P8 ...the only commands it runs are LOGTO shared, LOGTO back to the account it began in (on every way out), and CREATE.FILE context.help DYNAMIC",
-       sorted(set(execs)) == sorted(["'logto shared'", "'logto ' : origin", "'create.file context.help dynamic'"]) and lh.count("execute 'logto ' : origin") >= 3, repr(execs))
+    ck("P8 ...it runs no command (no LOGTO since S.319); context.help is opened by its path and made by !acc_mkfile, dynamic, in the shared account",
+       execs == [] and "openpath hpath to hf else" in lh and "call !acc_mkfile('shared', 'context.help', 'dynamic', mk.made, mk.err)" in lh, repr(execs))
     ck("P9 ...a file is a record only if its name is a key (the same characters as $tk_help, the first a letter or digit) and it has a title; the record id is the file name; the only write is that record",
        "keychars = 'abcdefghijklmnopqrstuvwxyz0123456789._-'" in lh and "index('abcdefghijklmnopqrstuvwxyz0123456789', name[1, 1], 1) > 0" in lh and "if rec<1> = '' then" in lh
        and lh.count("write ") == 1 and "write rec to hf, name on error wok = @false" in lh and "if old = rec then" in lh
@@ -345,9 +347,9 @@ MUTANTS = [
     ("a session with no terminal is shown a box", "tk_help", "   if system(25) then return\n   gosub lookup", "   gosub lookup"),
     ("a missing record is an error", "tk_help", "      lines = (if have.file or not(ok) then sysmsg(11831, k[1, 60]) else sysmsg(11832))", "      lines = ''"),
     ("LOAD.HELP does not ask for the administrator", "loadhelp", "   if not(kernel(K$ADMINISTRATOR, -1)) then\n      stop sysmsg(2001) ;* Command requires administrator privileges\n   end\n", ""),
-    ("LOAD.HELP enters another account", "loadhelp", "execute 'logto shared' capturing lt", "execute 'logto sdsys' capturing lt"),
-    ("LOAD.HELP stays in the shared account", "loadhelp", "   execute 'logto ' : origin capturing lt\n   void kernel(K$AUDIT,", "   void kernel(K$AUDIT,"),
-    ("LOAD.HELP runs another command", "loadhelp", "execute 'create.file context.help dynamic' capturing mk", "execute 'create.file context.help dynamic' capturing mk\n      execute 'sh' capturing mk"),
+    ("LOAD.HELP reaches another account's file", "loadhelp", "call !acc_mkfile('shared', 'context.help', 'dynamic', mk.made, mk.err)", "call !acc_mkfile('sdsys', 'context.help', 'dynamic', mk.made, mk.err)"),
+    ("LOAD.HELP LOGTOs the shared account again", "loadhelp", "   void kernel(K$AUDIT, 'load.help", "   execute 'logto sdsys' capturing lt\n   void kernel(K$AUDIT, 'load.help"),
+    ("LOAD.HELP runs a command", "loadhelp", "      call !acc_mkfile('shared', 'context.help', 'dynamic', mk.made, mk.err)", "      call !acc_mkfile('shared', 'context.help', 'dynamic', mk.made, mk.err)\n      execute 'sh' capturing mk"),
     ("LOAD.HELP loads a file whose name is not a key", "loadhelp", "   if not(ok) then\n      display sysmsg(11840, name, 'not a key')", "   if @false then\n      display sysmsg(11840, name, 'not a key')"),
     ("LOAD.HELP loads a record with no title", "loadhelp", "   if rec<1> = '' then\n", "   if @false then\n"),
     ("LOAD.HELP writes every time", "loadhelp", "      if old = rec then\n         n.same += 1\n         return\n      end\n", ""),

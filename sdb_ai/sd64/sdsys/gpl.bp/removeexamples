@@ -4,6 +4,7 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 02 Dec 26 dm  S.319: the accounts named are reached by their register paths, not by LOGTO (after which the administrator's way back is typed only).
 * 19 Nov 26 dm  As LOAD.EXAMPLES: with no account named, this account, for anybody with bp.edit (11408 otherwise); naming accounts is the
 *               administrator's; no form for every account.  In every account's VOC.
 * 18 Nov 26 dm  Every EXECUTE traps aborts, as load.examples': an abort in an account the session cannot write ended the verb inside that account.
@@ -100,13 +101,11 @@ $include err.h
    end
    close acc.f
 
-   origin = @who
    n.acc = 0 ; n.removed = 0 ; n.files = 0 ; n.none = 0 ; n.kept = 0
    for a = 1 to dcount(accts, @fm)
       acct = accts<a>
       gosub do.account
    next a
-   if downcase(@who) # downcase(origin) then execute 'logto ' : origin trapping aborts capturing lt
 
    void kernel(K$AUDIT, 'remove.examples accounts=' : n.acc : ' removed=' : n.removed : ' files=' : n.files : ' none=' : n.none : ' kept=' : n.kept : ' skipped=' : n.bad)
    display sysmsg(14127, n.acc, n.removed, n.files)               ;* SYSMSG takes four places
@@ -116,20 +115,52 @@ $include err.h
 
 * ------------------------------------------------------------------------------------------------- one account
 
+* 2 Dec 26 dm - S.319 (account-work-spec B1, B2): ANOTHER ACCOUNT IS REACHED FROM HERE BY ITS REGISTER PATH, NOT BY LOGTO (after which the
+*   administrator's way back is taken only typed at the prompt): the two files by the paths the account's VOC gives them, and, when nothing
+*   of the account's own is left, their directories and VOC entries removed by those paths.  The person's own account is unchanged.
 do.account:
-   if downcase(@who) # acct then execute 'logto ' : acct trapping aborts capturing lt
-   if downcase(@who) # acct then
-      display sysmsg(14131, acct)                                ;* Could not enter the account %1 ...
-      n.bad += 1
-      return
-   end
-   open 'examples.bp' to xf else
-      n.none += 1
-      return
+   away = (acct # downcase(@who))
+   if away then
+      openpath @sdsys : @ds : 'accounts' to acc.f else
+         display sysmsg(14131, acct)                             ;* Could not enter the account %1 ...
+         n.bad += 1
+         return
+      end
+      read arec from acc.f, acct else arec = ''
+      close acc.f
+      acc.dir = parse.pathname.tokens(arec<ACC$PATH>)
+      openpath acc.dir : @ds : 'voc' to av.f else
+         display sysmsg(14131, acct)
+         n.bad += 1
+         return
+      end
+      read xvoc from av.f, 'examples.bp' else xvoc = ''
+      read ovoc from av.f, 'examples.bp.out' else ovoc = ''
+      if upcase(xvoc[1, 1]) # 'F' then
+         close av.f
+         n.none += 1
+         return
+      end
+      xd = xvoc<2> ; if xd[1, 1] # @ds then xd = acc.dir : @ds : xd
+      openpath xd to xf else
+         close av.f
+         n.none += 1
+         return
+      end
+      have.obj = @false
+      if upcase(ovoc[1, 1]) = 'F' then
+         od = ovoc<2> ; if od[1, 1] # @ds then od = acc.dir : @ds : od
+         openpath od to of then have.obj = @true
+      end
+   end else
+      open 'examples.bp' to xf else
+         n.none += 1
+         return
+      end
+      have.obj = @false
+      open 'examples.bp.out' to of then have.obj = @true
    end
    n.acc += 1
-   have.obj = @false
-   open 'examples.bp.out' to of then have.obj = @true
    for p = 1 to dcount(names, @fm)
       read old from xf, names<p> then
          dok = @true
@@ -162,6 +193,11 @@ do.account:
    n.kept += left
    close xf
    if have.obj then close of
+   if away then
+      if left = 0 then gosub remove.away
+      close av.f
+      return
+   end
    if left = 0 then
       execute 'delete.file examples.bp' trapping aborts capturing out
       open 'examples.bp' to xf then
@@ -181,6 +217,35 @@ do.account:
          end
       end
    end
+   return
+
+* 2 Dec 26 dm - S.319: another account's examples.bp and examples.bp.out, emptied above, removed by their paths: the data and dictionary parts
+*   the account's VOC names (each inside the account: K$PATH.IN), then the VOC entry.  In: acct, acc.dir, av.f, xvoc, ovoc.
+remove.away:
+   for each fv in 'examples.bp' : @fm : 'examples.bp.out'
+      if fv = 'examples.bp' then vrec = xvoc else vrec = ovoc
+      if upcase(vrec[1, 1]) # 'F' then continue
+      gone = @true
+      for each part in vrec<2> : @fm : vrec<3>
+         if part = '' then continue
+         pp = part
+         if pp[1, 1] # @ds then pp = acc.dir : @ds : pp
+         if not(kernel(K$PATH.IN, acc.dir : @fm : pp)) then
+            gone = @false
+            continue
+         end
+         if ospath(pp, OS$EXISTS) then
+            if not(ospath(pp, OS$DELETE)) then gone = @false
+         end
+      next part
+      if gone then
+         delete av.f, fv
+         if fv = 'examples.bp' then n.files += 1
+      end else
+         display sysmsg(14129, acct : ' ' : fv, 'the file could not be deleted')
+         n.bad += 1
+      end
+   next fv
    return
 
 end

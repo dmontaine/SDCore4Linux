@@ -17,6 +17,7 @@
  * Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  * 
  * START-HISTORY:
+ * 02 Dec 26 dm  S.319: K_OS_SDSYS_USER (174), the mark of a process admitted to SDSYS; K_SH / K_OS_EXEC cannot be set on in a sdsys-OS-user process without the flag (P1).
  * 18 Nov 26 dm  S.264: K_OWN_ADDR (176) - is an address one of this machine's own (sd_ownaddr.c)?
  * 18 Nov 26 dm  S.267: K_SDSYS_LOCAL (175) - a listed user's ssh login from this computer reaching SDSYS, and the local API list (sd_localsdsys.c).
  * 17 Nov 26 dm  S.62 P-4608: a phantom child whose exec of bin/sd fails (or whose path is too long) writes why to the error log.
@@ -122,6 +123,28 @@ void set_date(int32_t);
 #define INPUT_FILL_MAX 3
 Private char input_fill[INPUT_FILL_MAX + 1] = ""; /* K_INPUT_FILL_SET / _GET (sheet item 389) */
 Private int16_t phantom_requested_user = 0;           /* PHANTOM USER n (16 Oct 26): the user number the next phantom() is to take, 0 for any */
+
+/* 2 Dec 26 dm - S.319 (account-work-spec B1 and P1).  sdsys_entered: this process was admitted to SDSYS as the administrator - set the
+   first time a $internal program turns K_ADMINISTRATOR on, and never cleared.  K_OS_SDSYS_USER answers it.  A phantom is a new process and
+   starts without it.  is_sdsys_os_user(): the process runs as the sdsys OS user (real or effective uid), the identity that is in every
+   account's group (S.103) and so must not carry an account's SH or OS.EXECUTE without the administrator flag (P1, below).           */
+Private bool sdsys_entered = FALSE;
+
+Private bool is_sdsys_os_user(void) {
+  static int known = 0; /* 0 not looked up, 1 found, -1 no such user */
+  static uid_t sdsys_uid;
+  struct passwd *pw;
+
+  if (known == 0) {
+    pw = getpwnam("sdsys");
+    if (pw != NULL) {
+      sdsys_uid = pw->pw_uid;
+      known = 1;
+    } else
+      known = -1;
+  }
+  return (known == 1) && ((getuid() == sdsys_uid) || (geteuid() == sdsys_uid));
+}
 
 /* 26 Oct 26 dm - W.11 F10.  The secret a phantom() gives the process it starts: 16 to 64 characters of the base64 alphabet, made by the PHANTOM
    verb (SDEXT SD_RANDBYTES) and staged with K_PHANTOM_NONCE 'S'.  It travels in the new process's ENVIRONMENT, which only that operating-system
@@ -669,10 +692,18 @@ void op_kernel() {
            as it actually stands, so a caller that tried to grant itself rights
            is simply told it has none. */
 
-        if (process.program.flags & HDR_INTERNAL)
+        if (process.program.flags & HDR_INTERNAL) {
           SET_MY_PRIV(USR_ADMIN, n > 0);
+          if (n > 0)
+            sdsys_entered = TRUE; /* 2 Dec 26 S.319: the mark K_OS_SDSYS_USER answers; never cleared */
+        }
       }
       result.data.value = MY_PRIV(USR_ADMIN);
+      break;
+
+    /* 2 Dec 26 dm - S.319: was this process admitted to SDSYS as the administrator?  Read-only; no argument is read (Windows' 174). */
+    case K_OS_SDSYS_USER:
+      result.data.value = sdsys_entered ? 1 : 0;
       break;
 
     /* 13 Oct 26 dm - S.63.  The per-account OS-access gates, back.  Set exactly like K_ADMINISTRATOR above:
@@ -767,12 +798,18 @@ void op_kernel() {
         maxmin_pos[0] = '\0';
       break;
 
+    /* 2 Dec 26 dm - S.319, account-work-spec P1.  A PROCESS RUNNING AS THE sdsys OS USER HOLDS SH AND OS.EXECUTE ONLY AS THE ADMINISTRATOR.
+       Outside SDSYS (after a LOGTO, in a phantom started there, in a RUN.IN command) the session has no administrator flag but is still
+       the OS user that can read and write every account, so an account's sh-on / os-on would run the account's code - code its own
+       user could have planted for the administrator to test - with that power.  Refused here, for every caller: an attempt to set
+       either on in such a process sets it off.  The administrator in SDSYS needs neither bit (USR_ADMIN passes both gates).  A program
+       that needs a shell is tested with RUN.IN's run, which starts it as the account's own OS user (P2).                          */
     case K_SH:
       GetInt(descr);
       n = descr->data.value;
       if (n >= 0) {
         if (process.program.flags & HDR_INTERNAL)
-          SET_MY_PRIV(USR_SH, n > 0);
+          SET_MY_PRIV(USR_SH, (n > 0) && (MY_PRIV(USR_ADMIN) || !is_sdsys_os_user()));
       }
       result.data.value = MY_PRIV(USR_SH);
       break;
@@ -782,7 +819,7 @@ void op_kernel() {
       n = descr->data.value;
       if (n >= 0) {
         if (process.program.flags & HDR_INTERNAL)
-          SET_MY_PRIV(USR_OS_EXEC, n > 0);
+          SET_MY_PRIV(USR_OS_EXEC, (n > 0) && (MY_PRIV(USR_ADMIN) || !is_sdsys_os_user()));
       }
       result.data.value = MY_PRIV(USR_OS_EXEC);
       break;

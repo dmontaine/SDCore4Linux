@@ -7944,8 +7944,6 @@ cited by: `loadhelp`
 Could not enter the shared account
 ```
 
-cited by: `loadhelp`
-
 ### msg:11838
 > kind=message tier=reference since=- src=sdsys/messages/11838:1#718a5a61
 
@@ -11136,6 +11134,78 @@ cited by: `modifya`
 WEOFSEQ on read-only sequential file
 ```
 
+### msg:14190
+> kind=message tier=reference since=- src=sdsys/messages/14190:1#757d737f
+
+```
+Away from SDSYS, logto is accepted only when typed at the command prompt
+```
+
+cited by: `cproc`
+
+### msg:14191
+> kind=message tier=reference since=- src=sdsys/messages/14191:1#ec2fb884
+
+```
+Usage: copy.to.account <from-account> <file> <id> <to-account> [replace]   (file: a program file, voc, or dict <file>)
+```
+
+cited by: `copytoaccount`
+
+### msg:14192
+> kind=message tier=reference since=- src=sdsys/messages/14192:1#04bf8f29
+
+```
+Copied %1 from %2 to %3 (%4)
+```
+
+cited by: `copytoaccount`
+
+### msg:14193
+> kind=message tier=reference since=- src=sdsys/messages/14193:1#ecc0c037
+
+```
+Replaced %1 in %3 (%4) with the one from %2; the old one is kept for undo (U on tool.entries)
+```
+
+cited by: `copytoaccount`
+
+### msg:14194
+> kind=message tier=reference since=- src=sdsys/messages/14194:1#7fbfb175
+
+```
+Nothing was copied: %1
+```
+
+cited by: `copytoaccount`
+
+### msg:14195
+> kind=message tier=reference since=- src=sdsys/messages/14195:1#f9ec34e5
+
+```
+Compiled %1 in %2 by run.in
+```
+
+cited by: `copytoaccount`
+
+### msg:14196
+> kind=message tier=reference since=- src=sdsys/messages/14196:1#881b90f5
+
+```
+%1 did not compile in %2; the compiler said:
+```
+
+cited by: `copytoaccount`
+
+### msg:14197
+> kind=message tier=reference since=- src=sdsys/messages/14197:1#6f52047d
+
+```
+Copy this record to another account?
+```
+
+cited by: `tool_entries`
+
 ### msg:1420
 > kind=message tier=reference since=- src=sdsys/messages/1420:1#b40bcf27
 
@@ -11711,7 +11781,7 @@ User is not an administrator
 Command requires administrator privileges
 ```
 
-cited by: `audit_read`, `backupa`, `catalog`, `config`, `cproc`, `createa`, `delacc`, `delcat` and 26 more
+cited by: `acc_mkfile`, `audit_read`, `backupa`, `catalog`, `config`, `copytoaccount`, `cproc`, `createa` and 28 more
 
 ### msg:2002
 > kind=message tier=reference since=- src=sdsys/messages/2002:1#b8493524

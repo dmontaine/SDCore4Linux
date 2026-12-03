@@ -285,13 +285,21 @@ def checks(srcs, messages_dir):
             j = cp_out.find("\n   return", i)
             cp_out = cp_out[:i] + cp_out[j:] if j > i else cp_out
     cp_out = re.sub(r"ri\.sw<7> = kernel\(K\$VOC\.EDIT, -1\) ; ri\.sw<8> = kernel\(K\$BP\.EDIT, -1\) ; ri\.sw<9> = kernel\(K\$DICT\.EDIT, -1\)", "", cp_out)
-    ck("B2 CPROC (LOGTO) never loads, restores or stacks them: the sign-on account decides (owner, 17 Oct); run.in's narrowing and its revert are the one exception (S.213), and read no register field",
-       all(s not in cp_out for s in ("K$VOC.EDIT", "K$BP.EDIT", "K$DICT.EDIT")) and all(s not in cp for s in ("ACC$VOC.EDIT", "ACC$BP.EDIT", "ACC$DICT.EDIT"))
+    # 2 Dec 26 (S.319, account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): LOGTO now loads the three gates
+    #   from the entered account's record, in load.edit.gates and nowhere else; until then the sign-on account decided (17 Oct).
+    leg = cp_out.find("load.edit.gates:")
+    leg_end = cp_out.find("\n   return", leg)
+    cp_rest = cp_out[:leg] + cp_out[leg_end:] if 0 <= leg < leg_end else cp_out
+    ck("B2 CPROC: LOGTO loads them from the ENTERED account's record, off unless 'yes', in load.edit.gates only, called after load.account.switches in int.logto "
+       "(owner, 2 Dec); run.in's narrowing and its revert are the other places (S.213); nowhere else touches them",
+       leg >= 0 and all(re.search(r"kernel\(K\$%s,\s*upcase\(trim\(acc\.record<ACC\$%s>\)\) = 'YES'\)" % (k, k), cp_out[leg:leg_end]) for k in ("VOC.EDIT", "BP.EDIT", "DICT.EDIT"))
+       and all(s not in cp_rest for s in ("K$VOC.EDIT", "K$BP.EDIT", "K$DICT.EDIT"))
+       and re.search(r"void kernel\(K\$ADMINISTRATOR, into\.sdsys and logto\.marked\)\s*\n\s*gosub load\.account\.switches\s*\n\s*gosub load\.edit\.gates", cp) is not None
        and "ri.narrow:" in cp and "revert.account:" in cp, "")
-    m = re.search(r"if not\(master\.login\.done\) then\s*\n\s*void kernel\(K\$VOC\.EDIT,\s*api\.voc\.grant\)\s*\n\s*void kernel\(K\$BP\.EDIT,\s*api\.bp\.grant\)\s*"
-                  r"\n\s*void kernel\(K\$DICT\.EDIT,\s*api\.dict\.grant\)\s*\n\s*end", ap)
-    ck("B3 the API server loads them at the FIRST entry only (inside the master.login.done test), not at an SDLogto", m is not None, "")
-    ck("B3b ...and that test comes before master.login.done is set", m is not None and at(ap, "master.login.done = @true", m.start()) > m.start(), "")
+    m = re.search(r"\nvoid kernel\(K\$VOC\.EDIT,\s*api\.voc\.grant\)\s*\nvoid kernel\(K\$BP\.EDIT,\s*api\.bp\.grant\)\s*\nvoid kernel\(K\$DICT\.EDIT,\s*api\.dict\.grant\)", ap)
+    ck("B3 the API server loads them at EVERY entry, an SDLogto included (2 Dec, S.319), not inside the master.login.done test", m is not None
+       and not re.search(r"if not\(master\.login\.done\) then\s*\n\s*void kernel\(K\$VOC\.EDIT", ap), "")
+    ck("B3b ...after every refusal of the routine (after the account is entered: the private catalogue is set first)", m is not None and 0 <= at(ap, "i = kernel(K$PRIVATE.CATALOGUE, private.catalogue)") < m.start(), "")
     ck("B4 each of the three fields starts off for every call of the API server's account routine",
        all(re.search(r"api\.%s\.grant = @false" % k, ap) for k in ("voc", "bp", "dict")), "")
     mo = c["modifya"]
@@ -513,9 +521,10 @@ MUTANTS = [
     ("OPENSEQ no longer makes a blocked file read only", "op_seqio.c", "      if ((op_flags & P_READONLY) || access(fullpathname, 2) || edit_blocked) {", "      if ((op_flags & P_READONLY) || access(fullpathname, 2)) {"),
     ("DELETESEQ asks after the file is looked at", "op_seqio.c", "  if (!(process.program.flags & HDR_INTERNAL) && (edit_os_path_refusal(file_name, FALSE) != EDIT_NONE)) {\n    process.status = ER_PERM;\n    goto exit_op_delseq;\n  }\n\n  /* Check file exists */\n\n  if (stat(file_name, &stat_buf) != 0) {\n    process.status = ER_FNF;\n    goto exit_op_delseq;\n  }", "  /* Check file exists */\n\n  if (stat(file_name, &stat_buf) != 0) {\n    process.status = ER_FNF;\n    goto exit_op_delseq;\n  }\n\n  if (!(process.program.flags & HDR_INTERNAL) && (edit_os_path_refusal(file_name, FALSE) != EDIT_NONE)) {\n    process.status = ER_PERM;\n    goto exit_op_delseq;\n  }"),
     ("a print file is not looked at", "to_file.c", "    if (edit_os_path_refusal(fn, FALSE) != EDIT_NONE) {", "    if (0) {"),
-    ("LOGTO reloads the VOC gate", "cproc", "   void kernel(K$SD.ACCOUNTS, upcase(trim(acc.record<ACC$SD.ACCOUNTS>)) = 'YES')", "   void kernel(K$VOC.EDIT, upcase(trim(acc.record<ACC$VOC.EDIT>)) = 'YES')\n   void kernel(K$SD.ACCOUNTS, upcase(trim(acc.record<ACC$SD.ACCOUNTS>)) = 'YES')"),
+    ("LOGTO no longer loads the edit gates (S.319)", "cproc", "   gosub load.edit.gates         ;* 2 Dec 26, S.319: and the three edit gates, from the same record\n", ""),
+    ("RUN.IN loads the edit gates too (S.319)", "cproc", "   void kernel(K$SD.ACCOUNTS, upcase(trim(acc.record<ACC$SD.ACCOUNTS>)) = 'YES')", "   void kernel(K$VOC.EDIT, upcase(trim(acc.record<ACC$VOC.EDIT>)) = 'YES')\n   void kernel(K$SD.ACCOUNTS, upcase(trim(acc.record<ACC$SD.ACCOUNTS>)) = 'YES')"),
     ("LOGIN forgets the bp gate", "login", "   void kernel(K$BP.EDIT,   upcase(trim(acc.rec<ACC$BP.EDIT>)) = 'YES')\n", ""),
-    ("the API server reloads at every SDLogto", "apisrvr", "if not(master.login.done) then\n   void kernel(K$VOC.EDIT,  api.voc.grant)", "if 1 then\n   void kernel(K$VOC.EDIT,  api.voc.grant)"),
+    ("the API server loads the gates at the first entry only (the rule before S.319)", "apisrvr", "\nvoid kernel(K$VOC.EDIT,  api.voc.grant)\nvoid kernel(K$BP.EDIT,   api.bp.grant)\nvoid kernel(K$DICT.EDIT, api.dict.grant)", "\nif not(master.login.done) then\nvoid kernel(K$VOC.EDIT,  api.voc.grant)\nvoid kernel(K$BP.EDIT,   api.bp.grant)\nvoid kernel(K$DICT.EDIT, api.dict.grant)\nend"),
     ("MODIFY.ACCOUNT loses DICT-OFF", "modifya", "      case action = 'DICT-OFF'\n         os.field = ACC$DICT.EDIT ; os.want = @false", "      case action = 'DICT-OFFX'\n         os.field = ACC$DICT.EDIT ; os.want = @false"),
     ("a new user account is written with the voc field blank", "create_account", "     acc.rec<ACC$VOC.EDIT> = if edit.voc.want then 'yes' else 'no'\n", ""),
     ("the manifest drops edit.bp", "acc_os_info", "         info<-1> = 'edit.bp: ':(if upcase(trim(acc.rec<ACC$BP.EDIT>)) = 'YES' then 1 else 0)\n", ""),

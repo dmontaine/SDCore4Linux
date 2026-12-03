@@ -1,0 +1,96 @@
+* ACC_OWN
+* What SDSYS has made inside an account belongs to that account (account-work-spec B4).
+* Copyright (c) Donald Montaine
+*
+* START-HISTORY:
+* 02 Dec 26 dm S.321 New (account-work-spec B4, Windows leading; owner, 2 Dec 2026: "I can't imagine that sdsys would own files that are
+*              created by a different account in their own directory").
+* END-HISTORY
+*
+* START-DESCRIPTION:
+*
+*    call !acc_own(acc.name, paths, n.done, err)
+*
+*    acc.name  a registered account (not sdsys).
+*    paths     the OS paths SDSYS has just made or rewritten inside that account, one per field: a file of an account
+*              is a directory (a directory file, a dynamic file's directory) or a plain file (a record of a directory file,
+*              a %0 / %1, a .dic).  Every path must be inside the account's own directory (K$PATH.IN, which follows links).
+*    n.done    how many paths were given to the account.
+*    err       '' when every path was done, else the first refusal as text (the rest are still tried).
+*
+*    THE OWNER RULE, one for both Cores (the spec's B4, agreed with Windows 2 Dec):
+*      a USER account (its register group is sdu_<user>): the owner is the account's own Linux user and the group sdu_<user>,
+*        through the root helper's chown-account, which takes only a path inside that user's account directory;
+*      a GROUP account (sdg_<name>, the shared account too): the owner is left as SDSYS made it (sdsys), and access is through
+*        the account's group, which the setgid account directory gives the file.
+*    In both, group read and write are added first (and group execute on a directory), as the account's own users make
+*    files with umask 002: SDSYS works with umask 022 in SDSYS, and a file it writes into an account from there would
+*    otherwise be read-only to the account's group.  The sdsys user owns what it has just made, so the chmod needs no root.
+*
+*    Called at the named points only (not on every write): the master files page's N, E, G and copy, copy.to.account,
+*    run.in's output (bp.out and the private catalogue), and load.examples / load.help.  Nothing for sdsys itself.
+*
+* END-DESCRIPTION
+*
+* START-CODE
+
+$internal
+subroutine acc_own(acc.name, paths, n.done, err)
+$catalog !acc_own
+
+$include keys.h
+$include int$keys.h
+
+   n.done = 0
+   err = ''
+   acc.name = downcase(acc.name)
+   if acc.name = '' or acc.name = 'sdsys' then
+      err = 'no account to give the files to'
+      return
+   end
+   openpath @sdsys : @ds : 'accounts' to acc.f else
+      err = 'the register could not be opened'
+      return
+   end
+   read acc.rec from acc.f, acc.name else
+      close acc.f
+      err = 'the account ' : acc.name : ' is not registered'
+      return
+   end
+   close acc.f
+   acc.dir = parse.pathname.tokens(acc.rec<ACC$PATH>)
+   group = trim(acc.rec<ACC$GROUP>)
+   user = ''
+   if group[1, 4] = 'sdu_' then user = group[5, 999]
+
+   for pi = 1 to dcount(paths, @fm)
+      p = paths<pi>
+      if p = '' then continue
+      if index(p, "'", 1) then
+         if err = '' then err = p : ': a path holding a quote is not passed to the shell'
+         continue
+      end
+      if not(kernel(K$PATH.IN, acc.dir : @fm : p)) then
+         if err = '' then err = p : ': not inside the account ' : acc.name
+         continue
+      end
+      if kernel(K$PATH.IN, @sdsys : @fm : p) then
+         if err = '' then err = p : ': inside SDSYS'
+         continue
+      end
+*     group read and write (and search on a directory), as the account's users make their files
+      os.execute "chmod g+rwX -- '" : p : "' 2>/dev/null"
+      if user # '' then
+         os.execute "sudo -n /usr/local/sbin/sd-elevate chown-account '" : user : "' '" : group : "' '" : p : "' >/dev/null 2>&1"
+         if os.error() # 0 then
+            if err = '' then err = p : ': the root helper did not give it to ' : user
+            continue
+         end
+      end
+      n.done += 1
+   next pi
+   return
+
+end
+
+* END-CODE

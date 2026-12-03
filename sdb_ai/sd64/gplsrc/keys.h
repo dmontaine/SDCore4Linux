@@ -17,6 +17,7 @@
  * Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  * 
  * START-HISTORY:
+ * 02 Dec 26 dm  S.319: K_OS_SDSYS_USER (174), as Windows has it: this process was admitted to SDSYS (the way back with LOGTO SDSYS).
  * 18 Nov 26 dm  S.267: K_SDSYS_LOCAL (175), a listed user's ssh login from this computer reaching SDSYS (sd_localsdsys.c); 174 stays Windows' K_OS_SDSYS_USER.
  * 17 Nov 26 dm  S.62 P-1013, P-1014 (the owner's decision): K_REAL_USER (90) removed - no program asked it and the kernel no longer answered it; 90 is retired, never reused.
  * 15 Nov 26 dm  S.242 stage 3: K_XFER (173), the file transfer slot and server.
@@ -257,9 +258,12 @@
    session opens with RECEIVE / SEND (open, close, state) and the transfer server's side of it (find, serve, refuse); sd_sftp.c k_xfer() has the
    arguments and answers.  173: free in this tree and in the Windows tree (checked 15 Nov).  GPL.BP/INT$KEYS.H carries the same number.  */
 #define K_XFER               173
-/* 15 Nov 26 dm - 174 is RESERVED for SD Core for Windows' K$OS.SDSYS.USER ("this process's Windows user is the local account SDSYS", its
-   row 310: the way back with LOGTO SDSYS, since Windows clears the administrator flag on leaving SDSYS).  Linux does not implement it - its
-   K_ADMINISTRATOR already says it (cproc, S.246) - and does not give the number to anything else (agreed by mail 15 Nov).  */
+/* 2 Dec 26 dm - S.319 (parity/account-work-spec.md B1, Windows' K$OS.SDSYS.USER, the same number and name).  kernel(K$OS.SDSYS.USER, 0)
+   answers 1 when THIS PROCESS was admitted to SDSYS as the administrator (the first time K_ADMINISTRATOR was set on by a $internal
+   program: cproc's entry block, the API's SDSYS door, the install bootstrap), else 0.  Read-only: no argument is read and nothing
+   clears it.  A LOGTO out of SDSYS now clears the flag; this key is what admits LOGTO SDSYS back, and what makes a LOGTO "the
+   administrator's".  A phantom is a new process and starts with 0.  Until 2 Dec it was reserved here for Windows only.               */
+#define K_OS_SDSYS_USER      174
 /* 18 Nov 26 dm - S.267 (Linux Core).  kernel(K$SDSYS.LOCAL, 0) answers the Linux user behind this session when it is a listed user's ssh login
    from this computer (the audit login uid on /etc/sdcore/sdsys-local-ssh, logind's session scope and record: sshd, remote, a literal loopback
    address), or ''; kernel(K$SDSYS.LOCAL, 1) the reason word of the last ''; kernel(K$SDSYS.LOCAL, 'api' : @fm : user) 1 when the user is on

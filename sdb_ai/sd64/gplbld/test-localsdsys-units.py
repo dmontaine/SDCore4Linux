@@ -607,10 +607,12 @@ def text_rows(src):
     row("T22", "sd_localsdsys.h: the production paths are /etc/sdcore/sdsys-local-ssh and -api, /proc/self/{loginuid,sessionid,cgroup}, /run/systemd/sessions, sdusers",
         all(x in h for x in ('"/etc/sdcore/sdsys-local-ssh"', '"/etc/sdcore/sdsys-local-api"', '"/proc/self/loginuid"', '"/proc/self/sessionid"',
                              '"/proc/self/cgroup"', '"/run/systemd/sessions"', '#define SD_LOCAL_GROUP       "sdusers"', '"/usr/local/bin/sd-sdsys"')), "")
-    row("T23", "the key is 175 in gplsrc/keys.h and int$keys.h, no other key is 175, and 174 (Windows' K$OS.SDSYS.USER) is defined in neither",
+    # 2 Dec 26 (S.319, account-work-spec B1): 174 is defined on Linux now, as Windows' K$OS.SDSYS.USER with the same name and meaning; it is
+    #   the only thing 174 may be.
+    row("T23", "the key is 175 in gplsrc/keys.h and int$keys.h, no other key is 175, and 174 is K$OS.SDSYS.USER (Windows' name and number, S.319) and nothing else",
         re.search(r"#define K_SDSYS_LOCAL\s+175\b", src["keysc"]) is not None and re.search(r"\$define K\$SDSYS\.LOCAL\s+175\b", src["keysb"]) is not None
         and len(re.findall(r"#define\s+\w+\s+175\b", src["keysc"])) == 1 and len(re.findall(r"\$define\s+\S+\s+175\b", src["keysb"])) == 1
-        and re.search(r"#define\s+\w+\s+174\b", src["keysc"]) is None and re.search(r"\$define\s+\S+\s+174\b", src["keysb"]) is None, "")
+        and re.findall(r"#define\s+(\w+)\s+174\b", src["keysc"]) == ["K_OS_SDSYS_USER"] and re.findall(r"\$define\s+(\S+)\s+174\b", src["keysb"]) == ["K$OS.SDSYS.USER"], "")
     row("T24", "sd_localsdsys is linked into sd (gpl.src) and sd.c calls sdsys_local_detect(argc) right after xfer_detect(argc)",
         "sd_localsdsys" in src["gplsrc_list"].split() and ordered(src["sdc"], "xfer_detect(argc);", "sdsys_local_detect(argc);")
         and src["sdc"].count("sdsys_local_detect(argc);") == 1, "")

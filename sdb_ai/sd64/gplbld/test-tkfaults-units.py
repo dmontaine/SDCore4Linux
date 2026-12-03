@@ -190,7 +190,10 @@ def checks(raw):
             # records back?), titled as tool.bulk's apply and undo; U's create.file box stays a five-argument command box
             ("tool_entries", "do.global"): ["sysmsg(11954)"], ("tool_entries", "do.undo"): ["sysmsg(11955)"]}
     # 2 Nov 26 (S.88 P10): the one call with SEVEN arguments, the buttons, is tool.gates's leave question, Cancel last; it has a title of its own, which is not a record title
-    want7 = {("tool_gates", "leave.ask"): [("'Leave the gate matrix?'", "'&Run the changes,&Leave without them,&Cancel'")]}
+    want7 = {("tool_gates", "leave.ask"): [("'Leave the gate matrix?'", "'&Run the changes,&Leave without them,&Cancel'")],
+             # 2 Dec 26 (S.320, account-work-spec B3): tool.entries' T writes a record into another account; its title (14197) and two buttons,
+             # Replace only when the target already has the record, Cancel last
+             ("tool_entries", "do.copy"): [("sysmsg(14197)", "cbtn")]}
     got = {}
     got7 = {}
     bad_count = []

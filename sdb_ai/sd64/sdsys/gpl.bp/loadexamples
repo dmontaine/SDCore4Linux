@@ -4,6 +4,8 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 02 Dec 26 dm  S.319 / S.321: the accounts named are reached from SDSYS by their register paths, not by LOGTO; examples.bp is made there by !acc_mkfile,
+*               compiled by run.in, and what is written is given to the account (!acc_own).  The person's own account is unchanged.
 * 19 Nov 26 dm  THE PERSON LOADS THEIR OWN (owner, 19 Nov 2026: "wouldnt it be easier to just have the user load the examples rather than do it for
 *               every account.  most accounts will not need the examples"; of bp.edit, "respect the gate").  With no account named the examples go
 *               into the account the session is in, for anybody who has bp.edit (11408 otherwise, before anything is written); naming accounts is
@@ -36,9 +38,9 @@
 *   it.  "Compiled N of M" counts those M.
 *
 *   NO GATE IS TOUCHED: examples.bp is an ordinary program file of the account (a name ending .bp), so the edit gate bp.edit decides whether its
-*   person may load or change it - off as delivered.  For the administrator's list it enters each account with LOGTO, as the administrator may (an
-*   administrator's LOGTO runs no LOGIN paragraph), and goes back to the account it began in.  An account it cannot enter or make the file in is named
-*   and skipped; a program that does not compile is named.
+*   person may load or change it - off as delivered.  For the administrator's list it reaches each account from SDSYS by its register path (2 Dec 26),
+*   compiles there with run.in, and gives what it wrote to the account.  An account it cannot reach or make the file in is named and skipped; a program
+*   that does not compile is named.
 *
 * END-DESCRIPTION
 *
@@ -108,13 +110,11 @@ $include err.h
    end
    close acc.f
 
-   origin = @who
    n.acc = 0 ; n.new = 0 ; n.changed = 0 ; n.same = 0 ; n.kept = 0 ; n.compiled = 0 ; n.tried = 0
    for a = 1 to dcount(accts, @fm)
       acct = accts<a>
       gosub do.account
    next a
-   if downcase(@who) # downcase(origin) then execute 'logto ' : origin trapping aborts capturing lt
 
    void kernel(K$AUDIT, 'load.examples accounts=' : n.acc : ' new=' : n.new : ' changed=' : n.changed : ' same=' : n.same : ' kept=' : n.kept : ' compiled=' : n.compiled : ' of=' : n.tried : ' skipped=' : n.bad)
    display sysmsg(14124, n.acc, n.new, n.changed, n.same)           ;* SYSMSG takes four places
@@ -124,25 +124,50 @@ $include err.h
 
 * ------------------------------------------------------------------------------------------------- one account
 
+* 2 Dec 26 dm - S.319 / S.321 (account-work-spec B1, B2, B4; Windows reaches the accounts the same way): ANOTHER ACCOUNT IS REACHED FROM HERE, BY
+*   ITS REGISTER PATH, NOT BY LOGTO.  After a LOGTO the session is that account, without the administrator flag, and the way back is taken only
+*   typed at the prompt; so the administrator's list is done from SDSYS: examples.bp opened by its path (made by !acc_mkfile when absent), the
+*   programs compiled there by run.in (as the master files page does), and what was written given to the account (!acc_own).  The person's own
+*   account (no name given) is unchanged: opened by name and compiled with BASIC.
 do.account:
-   if downcase(@who) # acct then execute 'logto ' : acct trapping aborts capturing lt
-   if downcase(@who) # acct then
-      display sysmsg(14123, acct)                                ;* Could not enter the account %1 ...
-      n.bad += 1
-      return
-   end
-   open 'examples.bp' to xf else
-      execute 'create.file examples.bp directory' trapping aborts capturing mk   ;* a refused create aborts (8207): trapped, so the way back runs
-      open 'examples.bp' to xf else
-         display sysmsg(14123, acct)
+   away = (acct # downcase(@who))
+   if away then
+      openpath @sdsys : @ds : 'accounts' to acc.f else
+         display sysmsg(14123, acct)                             ;* Could not enter the account %1 ...
          n.bad += 1
          return
+      end
+      read arec from acc.f, acct else arec = ''
+      close acc.f
+      acc.dir = parse.pathname.tokens(arec<ACC$PATH>)
+      xpath = acc.dir : @ds : 'examples.bp'
+      openpath xpath to xf else
+         call !acc_mkfile(acct, 'examples.bp', 'directory', mk.made, mk.err)
+         openpath xpath to xf else
+            display sysmsg(14123, acct)
+            n.bad += 1
+            return
+         end
+      end
+   end else
+      open 'examples.bp' to xf else
+         execute 'create.file examples.bp directory' trapping aborts capturing mk   ;* a refused create aborts (8207): trapped
+         open 'examples.bp' to xf else
+            display sysmsg(14123, acct)
+            n.bad += 1
+            return
+         end
       end
    end
    n.acc += 1
    todo = ''                                                     ;* the programs to compile here: new, changed, or with no object yet
+   written = ''                                                  ;* away: the record files written, for !acc_own
    have.obj = @false
-   open 'examples.bp.out' to of then have.obj = @true
+   if away then
+      openpath xpath : '.out' to of then have.obj = @true
+   end else
+      open 'examples.bp.out' to of then have.obj = @true
+   end
    for p = 1 to dcount(names, @fm)
       rec = raise(texts<p>)
       old = ''
@@ -164,6 +189,8 @@ do.account:
       if not(wok) then
          display sysmsg(14126, acct : ' ' : names<p>, 'it could not be written')
          n.bad += 1
+      end else
+         if away then written<-1> = xpath : @ds : ospath(names<p>, OS$MAPPED.NAME)
       end
    next p
    select xf to 12
@@ -174,9 +201,14 @@ do.account:
    close xf
    if have.obj then close of
 *  Each program to compile, one at a time, judged on the compiler's own success line
+   if away and written # '' then call !acc_own(acct, written, n.own, own.err)   ;* B4: the source records belong to the account
    for p = 1 to dcount(todo, @fm)
       n.tried += 1
-      execute 'basic examples.bp ' : todo<p> trapping aborts capturing out
+      if away then
+         execute 'run.in ' : acct : ' basic examples.bp ' : todo<p> trapping aborts capturing out
+      end else
+         execute 'basic examples.bp ' : todo<p> trapping aborts capturing out
+      end
       if index(out, 'Compiled 1 program(s) with no errors', 1) then
          n.compiled += 1
       end else

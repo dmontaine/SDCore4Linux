@@ -18,6 +18,7 @@
   	  * 
   	  * 
 	  * START-HISTORY:
+	  * 02 Dec 26 dm  S.319: K$OS.SDSYS.USER (174), as Windows has it.
 	  * 18 Nov 26 dm  S.267: K$SDSYS.LOCAL (175).
 	  * 2 Nov 26 dm  DEFAULT.DEPTH 43 (was 42), with gplsrc/tio.h DEFAULT_DEPTH (owner: "Change to 43").
 	  * 27 Oct 26 dm S.87 batch 13: $define for OS$OPEN, as # no longer starts a directive.
@@ -176,7 +177,9 @@
 * 15 Nov 26 dm - S.242 stage 3.  kernel(K$XFER, op {: @fm : ...}): the file transfer slot (open, close, state) and the transfer server's side
 *   (find, serve, refuse).  The arguments and answers are at k_xfer() in gplsrc/sd_sftp.c.  Must match gplsrc/keys.h.
       $define K$XFER           173      ;* File transfer over the ssh login: the slot and the server (S.242)
-* 15 Nov 26 dm - 174 is RESERVED for SD Core for Windows' K$OS.SDSYS.USER (its row 310); not implemented on Linux and not reused here.
+* 02 Dec 26 dm - S.319.  kernel(K$OS.SDSYS.USER, 0): 1 when this process was admitted to SDSYS as the administrator, else 0; read-only.
+*   The same number and name as SD Core for Windows (account-work-spec B1).  Must match gplsrc/keys.h.
+      $define K$OS.SDSYS.USER  174      ;* This process was admitted to SDSYS (the way back with LOGTO SDSYS)
 * 18 Nov 26 dm - S.267.  kernel(K$SDSYS.LOCAL, 0): the Linux user behind a listed user's ssh login from this computer, or ''; 1: the reason word
 *   of the last ''; 'api' : @fm : user: 1 when the user is on the local API list.  175, not 174 (Windows' K$OS.SDSYS.USER).  Must match gplsrc/keys.h.
       $define K$SDSYS.LOCAL    175      ;* A listed user's local ssh login reaching SDSYS, or '' (S.267)

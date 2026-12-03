@@ -106,7 +106,12 @@ def checks(raw):
        and "accts = downcase(@who)" in ld and "select acc.f" not in ld
        and "if upcase(trim(arec<ACC$SUSPENDED>)) = 'SUSPENDED' then" in ld           # a suspended account named is skipped, whatever the session
        and "execute 'create.file examples.bp directory' trapping aborts" in ld
-       and "if index(out, 'Compiled 1 program(s) with no errors', 1) then" in ld and "execute 'logto ' : origin trapping aborts capturing lt" in ld and ld.count("kernel(K$AUDIT") == 1
+       and "if index(out, 'Compiled 1 program(s) with no errors', 1) then" in ld and ld.count("kernel(K$AUDIT") == 1
+       # 2 Dec 26 (S.319 / S.321, account-work-spec B1, B4): another account is reached from SDSYS by its register path, never by LOGTO (after which
+       #   the administrator's way back is typed only); its examples.bp is made by !acc_mkfile, compiled by run.in, and what is written given to it
+       and "logto" not in ld and "openpath xpath to xf else" in ld and "call !acc_mkfile(acct, 'examples.bp', 'directory', mk.made, mk.err)" in ld
+       and "execute 'run.in ' : acct : ' basic examples.bp ' : todo<p> trapping aborts capturing out" in ld
+       and "if away and written # '' then call !acc_own(acct, written, n.own, own.err)" in ld
        and len(re.findall(r"\bexecute\b", ld)) == len(re.findall(r"\bexecute\b[^\n]*\btrapping aborts\b", ld)))
     ca = code(raw["createa"])
     ck("X5", "create.account loads NO example programs (the person loads their own), and 14185 is gone with it",
@@ -135,7 +140,10 @@ def checks(raw):
        and "if upcase(trim(arec<ACC$SUSPENDED>)) = 'SUSPENDED' then" in rm
        and "read old from xf, names<p> then" in rm and "delete xf, names<p> on error dok = @false" in rm and "delete of, names<p> on error dok = @false" in rm
        and 0 < rm.find("if left = 0 then") < rm.find("execute 'delete.file examples.bp' trapping aborts capturing out") < rm.find("execute 'delete.file examples.bp.out' trapping aborts capturing out")
-       and "select xf to 12" in rm and rm.count("delete.file") == 2 and "execute 'logto ' : origin trapping aborts capturing lt" in rm and rm.count("kernel(K$AUDIT") == 1
+       and "select xf to 12" in rm and rm.count("delete.file") == 2 and rm.count("kernel(K$AUDIT") == 1
+       # 2 Dec 26 (S.319): another account by its register path, never by LOGTO; its two files removed there only when empty, each part inside it
+       and "logto" not in rm and "if left = 0 then gosub remove.away" in rm and "if not(kernel(K$PATH.IN, acc.dir : @fm : pp)) then" in rm
+       and "if not(ospath(pp, OS$DELETE)) then gone = @false" in rm
        and len(re.findall(r"\bexecute\b", rm)) == len(re.findall(r"\bexecute\b[^\n]*\btrapping aborts\b", rm))
        and "delete xf" in rm and "clear.file" not in rm)
     cited_r = set(re.findall(r"sysmsg\((\d+)", rm))

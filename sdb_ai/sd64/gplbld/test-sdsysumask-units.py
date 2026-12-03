@@ -39,7 +39,8 @@ def checks(src):
                  m is not None and r is not None and r.start() > m.start() and login[m.end():r.start()].strip() == ""))
     sub = re.search(r"^set\.account\.umask:\s*\n(.*?)^\s*return\s*$", cproc, re.M | re.S)
     rows.append(("C1 cproc's set.account.umask applies the rule to account.path", sub is not None and RULE.search(sub.group(1)) is not None))
-    after_switches = re.findall(r"^\s*gosub load\.account\.switches\b[^\n]*\n\s*gosub set\.account\.umask\b", cproc, re.M)
+    # 2 Dec 26 (S.319): in LOGTO the edit gates (load.edit.gates) come between the switches and the umask
+    after_switches = re.findall(r"^\s*gosub load\.account\.switches\b[^\n]*\n(?:\s*gosub load\.edit\.gates\b[^\n]*\n)?\s*gosub set\.account\.umask\b", cproc, re.M)
     rev = re.search(r"^revert\.account:\s*\n(.*?)^\s*return\s*$", cproc, re.M | re.S)
     rows.append(("C2 set.account.umask follows load.account.switches twice (LOGTO, RUN.IN) and is called by revert.account", len(after_switches) == 2
                  and rev is not None and re.search(r"^\s*gosub set\.account\.umask\b", rev.group(1), re.M) is not None))

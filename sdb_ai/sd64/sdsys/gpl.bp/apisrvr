@@ -19,6 +19,9 @@
 *
 *
 * START-HISTORY:
+* 02 Dec 26 dm  S.319 (account-work-spec B1): SDLogto is the entered account.  The administrator flag is on only in SDSYS for a session admitted to it
+*               (K$OS.SDSYS.USER); only such a session enters sdsys; the edit gates load at every entry; such a session runs no ON.LOGTO away from
+*               SDSYS and no LOGIN of the account entered.
 * 18 Nov 26 dm  S.267: the local SDSYS door also admits a peer process on the Unix socket whose Linux user is on /etc/sdcore/sdsys-local-api (the kernel,
 *               K$SDSYS.LOCAL 'api', asked while still root) and whose login is that same user; audited "from=this machine user=<name>".  Empty as delivered.
 * 17 Nov 26 dm  S.62 P-4907 to P-4911: a group lookup that could not be made is audited as that ('the sdusers group could not be read,
@@ -709,9 +712,14 @@ return
 
 vb.account:
 * Run the ON.LOGTO paragraph, if it exists
+* 2 Dec 26 dm - S.319 (account-work-spec B1): not in a session admitted to SDSYS (K$OS.SDSYS.USER) that is away from it - the account
+*   being left is not SDSYS's, and its code does not run in the administrator's session (CPROC's LOGTO does the same).
 
-readv i from @voc,'ON.LOGTO',0 on error null
-then execute 'ON.LOGTO' trapping aborts capturing response
+api.marked = kernel(K$OS.SDSYS.USER, 0)
+if not(api.marked) or kernel(K$ADMINISTRATOR, -1) then
+   readv i from @voc,'ON.LOGTO',0 on error null
+   then execute 'ON.LOGTO' trapping aborts capturing response
+end
 
 * 14 Sep 26 dm - LOWER CASE, GOING PAST THE PORT, which upcases (plan M: no
 *   account name exists in two casings).  WHO is set from this at the end, so
@@ -767,6 +775,16 @@ if index(new.account, @ds, 1) = 0 then
       end
       close acc.f
    end
+end
+
+* 2 Dec 26 dm - S.319 (account-work-spec B1): SDSYS IS ENTERED ONLY BY A SESSION ADMITTED TO IT (the SCRAM handler's SDSYS doors grant the
+*   flag, and the kernel marks the process then).  Refused as every refusal here is, 10003, and audited.
+if downcase(new.account) = 'sdsys' and not(api.marked) then
+   void kernel(K$AUDIT, 'account refused branch=5 sdsys.not.admitted account=sdsys')
+   server.error = SV$ERROR
+   error.msg = sysmsg(10003) ;* User not allowed in requested account
+   abort.message = error.msg
+   goto revert.to.old.account
 end
 
 * 17 Nov 26 dm - S.62: no register record (no such account, a name given as a path, an unreadable register) is refused here,
@@ -845,6 +863,10 @@ i = kernel(K$PRIVATE.CATALOGUE, private.catalogue)
 *   switches now (see where they were read, above).  The administrator flag is not touched here: only an SDSYS
 *   session admitted by the SCRAM handler's doors holds it (S.256), given there; every other API session has
 *   these switches and nothing more.
+* 2 Dec 26 dm - S.319 (account-work-spec B1): the administrator flag follows the account, as at CPROC's LOGTO: on in SDSYS for a session
+*   admitted to it, off in every other account (an SDLogto out of SDSYS used to keep it).  Before the switches, so the kernel's rule for
+*   a sdsys-OS-user process (no SH or OS.EXECUTE without the flag) judges them as the flag will stand.
+void kernel(K$ADMINISTRATOR, api.marked and downcase(new.account) = 'sdsys')
 void kernel(K$SH,      api.sh.grant)
 void kernel(K$OS.EXEC, api.os.grant)
 void kernel(K$SD.ACCOUNTS, api.sd.grant)
@@ -852,13 +874,11 @@ void kernel(K$SHARED.READ,  api.shared.read.grant)    ;* 18 Oct 26, S.66: accoun
 void kernel(K$SHARED.WRITE, api.shared.write.grant)
 void kernel(K$NET, api.net.grant)  ;* 17 Oct 26, S.65 slice 1: account-scoped like SD.ACCOUNTS, so every entry and every SDLogto loads it
 
-* 17 Oct 26 dm - S.64: the edit gates are the SIGN-ON account's (owner, 17 Oct), so they are loaded at the first entry to an account
-*   and never again; an SDLogto leaves them as they were.  master.login.done is set just below, once, at that same first entry.
-if not(master.login.done) then
-   void kernel(K$VOC.EDIT,  api.voc.grant)
-   void kernel(K$BP.EDIT,   api.bp.grant)
-   void kernel(K$DICT.EDIT, api.dict.grant)
-end
+* 17 Oct 26 dm - S.64: the edit gates.  2 Dec 26 dm - S.319: loaded at EVERY entry, an SDLogto included: after it the session is exactly
+*   the entered account (owner, 2 Dec; account-work-spec B1).  Until then they were the sign-on account's, loaded once.
+void kernel(K$VOC.EDIT,  api.voc.grant)
+void kernel(K$BP.EDIT,   api.bp.grant)
+void kernel(K$DICT.EDIT, api.dict.grant)
 
 * 15 Oct 26 dm - sheet 170: the MASTER.LOGIN paragraph of the SDSYS VOC is run for an API session as CPROC runs it for an
 *   interactive or phantom one: once, when the session first enters an account, before that account's own LOGIN.  (Entering
@@ -890,13 +910,17 @@ end
 *   @voc is a DYNAMIC file, so this is an exact byte match; without the second
 *   attempt an API session would silently stop running the LOGIN paragraph the
 *   moment the VOC id moves.  Blocked THEN/ELSE deliberately - see 5.12 trap 3.
-readv i from @voc, 'LOGIN', 0 on error null
-then
-   execute 'LOGIN' trapping aborts capturing response
-end else
-   readv i from @voc, 'login', 0 on error null
+* 2 Dec 26 dm - S.319 (account-work-spec B1): not for a session admitted to SDSYS - the administrator's entry runs none of the account's
+*   start-up code, as its LOGTO at a terminal does not (the owner's 14 Nov ruling).
+if not(api.marked) then
+   readv i from @voc, 'LOGIN', 0 on error null
    then
-      execute 'login' trapping aborts capturing response
+      execute 'LOGIN' trapping aborts capturing response
+   end else
+      readv i from @voc, 'login', 0 on error null
+      then
+         execute 'login' trapping aborts capturing response
+      end
    end
 end
 

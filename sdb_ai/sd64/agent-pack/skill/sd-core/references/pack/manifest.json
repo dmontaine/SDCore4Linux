@@ -1,5 +1,5 @@
 {
- "chunk_count": 4233,
+ "chunk_count": 4242,
  "development": "the changelog's 'After <release> - in progress' section is part of this tree",
  "gaps": {
   "basic_names_without_a_docs_syntax_line": []
@@ -79,12 +79,12 @@
    "sha256": "f8f7e8bad58d56ed8c8d1f5a500d1e52f99b0733d33a251e1d987471d86fc157"
   },
   "message": {
-   "chunks": 2942,
-   "sha256": "824a85e45189f45db89e2ff2b7c3c5aeed4ea6b80cea6a95d7a4961140a82959"
+   "chunks": 2950,
+   "sha256": "8af80c790c5e7fd4f83f9dcc400a09953e63a0b2fd245d1fb377e40c206a28a1"
   },
   "sys.keys": {
    "chunks": 41,
-   "sha256": "773a81efd11d11c629cd43454c2b50142207671686091dade21173772fe9cac2"
+   "sha256": "b55dae10527f9aa289f780ab2c1e892ef4a9b53fb65b5000c56ddb0efdbfcf98"
   },
   "sys.param": {
    "chunks": 58,
@@ -107,8 +107,8 @@
    "sha256": "705b662f1f2b9a97e114c0212f08212568336f458146c770f8a354e3e8808fb3"
   },
   "tcl.verb": {
-   "chunks": 210,
-   "sha256": "98518523499678c138a41854ba3fcf4e232fefa5495722f3d406c152ab76a33e"
+   "chunks": 211,
+   "sha256": "72a64cc963fdc4c581a43b0cdad3ecd4bfaa8cfbdd6b15e47a817445fafa589c"
   },
   "tcl.verb+keyword": {
    "chunks": 4,
@@ -120,7 +120,7 @@
   },
   "voc.layer": {
    "chunks": 2,
-   "sha256": "8dab7bb12b37c6bba185b68763200bf9d39ed99e1a386e611ad018aea4d6ad60"
+   "sha256": "0259634ec4b6d345d515d46843f6a0336dadf4c109e343ad7ed3258393b1125a"
   },
   "voc.type": {
    "chunks": 9,
@@ -150,7 +150,7 @@
    "words": 569
   },
   "index.json": {
-   "sha256": "bbab2c1a0eeb6d64e8a92e7998b35a35eb48b89e37219bd2e34bcfca887e66a1"
+   "sha256": "1c6886c6a9fe05a4e85cd7082b38226a46615ec82b2919b230630256316da7fd"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -173,14 +173,14 @@
    "words": 5620
   },
   "reference/messages.md": {
-   "chunks": 2942,
-   "sha256": "a4881c56acc599531953ef9321c1e5c0d0e8387b940eb07a1a6a3aa356b8a941",
-   "words": 39368
+   "chunks": 2950,
+   "sha256": "120009d9828522bd2afa5ae353b8efa7bba9d6c7a4681c8fb3ac6ddf8b9b376f",
+   "words": 39485
   },
   "reference/system-keys.md": {
    "chunks": 41,
-   "sha256": "51af2cae245baf379809cfe339bb333a9979fcc15eec5b068cdad172e5cae4a6",
-   "words": 10057
+   "sha256": "a2f2924bb486753c20333c44b6c900217646ff7e92a2809f8743f8550bd5fd6e",
+   "words": 10074
   },
   "reference/system.md": {
    "chunks": 107,
@@ -193,14 +193,14 @@
    "words": 10204
   },
   "reference/tcl-verbs.md": {
-   "chunks": 214,
-   "sha256": "c0561e49460dcfb73b1e829f2432eef52b0cd2fccc8435541e7549d8e65913e4",
-   "words": 10226
+   "chunks": 215,
+   "sha256": "72b48b0b808c7407f0d751aaba16dfbbef31aeec2c40e1106fd16cf63b53edc5",
+   "words": 10338
   },
   "reference/voc.md": {
    "chunks": 12,
-   "sha256": "9e8b78cea3000ab990dc71940325630d5ac76c669656ca5f6dbcef519db67f3d",
-   "words": 1887
+   "sha256": "d631a38b09efd199c782eec3c239c8ef2b8fe5ffd5fcb08ad29331938c3f6dca",
+   "words": 1888
   }
  },
  "product": "SD Core for Linux",

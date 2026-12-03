@@ -46,7 +46,7 @@ SUSP_EXEMPT = "if not(kernel(K$INTERNAL,-1) and kernel(K$ADMINISTRATOR,-1)) and 
 SUSP_AUDIT = "void kernel(K$AUDIT, 'logto refused account=' : new.account : ' reason=suspended')"
 SDSYS_LINES = [
     'into.sdsys = (downcase(new.account) = "sdsys")',
-    "if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then",
+    "if into.sdsys and not(logto.marked) then",        # 2 Dec 26, S.319: the mark K$OS.SDSYS.USER, not the flag (off outside SDSYS)
     "if into.sdsys then",
     "acc.rec = @sdsys",
     "new.account = 'sdsys'",
@@ -153,8 +153,9 @@ def checks(src):
        "display sysmsg(10107, new.account)" in stext and SUSP_AUDIT in stext
        and "if ospath(account.path, OS$CD) then return" in stext, repr(stext[:200]))
     gex = next((ln for n, ln in lines if n == group), "")
-    ck("L9 the administrator's GROUP exemption is unchanged (S.103)",
-       "not(kernel(K$ADMINISTRATOR,-1)) and not(" + GROUP + ")" in gex, repr(gex.strip()[:160]))
+    # 2 Dec 26 (S.319): the exemption is the mark of a session admitted to SDSYS (logto.marked, K$OS.SDSYS.USER), the flag being off outside SDSYS
+    ck("L9 the administrator's GROUP exemption is unchanged (S.103), asked of the mark since S.319",
+       "not(logto.marked) and not(" + GROUP + ")" in gex, repr(gex.strip()[:160]))
     rin = runin_lines(src)
     rs = [n for n, ln in rin if "ACC$SUSPENDED" in ln or "'SUSPENDED'" in ln.upper()]
     ck("L10 run.in does NOT refuse a suspended account (owner, 17 Nov 26: the administrator's maintenance tool)",
@@ -232,7 +233,7 @@ MUTANTS = [
     ("the suspended refusal writes no audit line",
      lambda s: s.replace("      " + SUSP_AUDIT, "     ", 1)),
     ("the administrator loses the group exemption",
-     lambda s: s.replace("not(kernel(K$ADMINISTRATOR,-1)) and not(" + GROUP + ")", "not(" + GROUP + ")", 1)),
+     lambda s: s.replace("not(logto.marked) and not(" + GROUP + ")", "not(" + GROUP + ")", 1)),
     ("run.in refuses a suspended account",
      lambda s: s.replace("   acc.rec = parse.pathname.tokens(acc.record<ACC$PATH>)\n\n* 11 Nov 26 dm - S.213",
                          "   acc.rec = parse.pathname.tokens(acc.record<ACC$PATH>)\n"

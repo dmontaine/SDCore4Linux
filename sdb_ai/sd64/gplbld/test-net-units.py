@@ -394,8 +394,10 @@ def checks(srcs):
        and re.search(r"api\.net\.grant = \(upcase\(trim\(acc\.rec<ACC\$NET>\)\) = 'YES'\)", ap) is not None
        and ordered(ap, "api.net.grant = @false", "api.net.grant = (upcase(trim(acc.rec<ACC$NET>)) = 'YES')", "void kernel(K$NET, api.net.grant)")
        and ordered(ap, "void kernel(K$SD.ACCOUNTS, api.sd.grant)", "void kernel(K$NET, api.net.grant)"), "")
-    ck("B4b ...the load is at EVERY entry (account-scoped), so it is not inside the master.login.done test the edit gates sit in",
-       0 <= at(ap, "void kernel(K$NET, api.net.grant)") < at(ap, "if not(master.login.done) then\n   void kernel(K$VOC.EDIT"), "")
+    # 2 Dec 26 (S.319): the edit gates are loaded at every entry too now (outside master.login.done); K$NET still comes just before them
+    ck("B4b ...the load is at EVERY entry (account-scoped), outside the master.login.done test, before the edit gates (which load at every entry since S.319)",
+       0 <= at(ap, "void kernel(K$NET, api.net.grant)") < at(ap, "\nvoid kernel(K$VOC.EDIT,  api.voc.grant)")
+       and "if not(master.login.done) then\nvoid kernel(K$NET" not in ap, "")
     ck("B4c ...and the OS user sdsys entering the sdsys account holds it ON (the administrator passes), before the refusals and the load",
        re.search(r"if downcase\(@logname\) = 'sdsys' and downcase\(new\.account\) = 'sdsys' then(?:\s*\n\s*api\.[\w.]+\.grant = @true)*\s*\n\s*api\.net\.grant = @true\s*\n\s*end", ap) is not None
        and 0 <= at(ap, "downcase(@logname) = 'sdsys'") < at(ap, "void kernel(K$NET, api.net.grant)"), "")
@@ -1103,7 +1105,7 @@ def checks_2c(srcs, c, ck):
        and ap.count("apifilesok(") == 5 and "\nreturn.status.set:" in ap and ap.find("\nreturn.status.set:") > dsp, "")
     ck("W12 'entered' is real: master.login.done is set true exactly once, at the first successful entry (vb.account), after the first-time `if not(master.login.done)` "
        "tests; a request 3 is therefore allowed until then and refused after; and the audit words are lower case: api login route=sdfiles user=, api refused request=",
-       ap.count("master.login.done = @true") == 1 and ordered(ap, "if not(master.login.done) then\n   void kernel(K$VOC.EDIT", "master.login.done = @true")
+       ap.count("master.login.done = @true") == 1 and ordered(ap, "if not(master.login.done) then\n   master.login.done = @true", "openpath @sdsys:@ds:'voc' to master.f")
        and "void kernel(K$AUDIT, 'api login route=sdfiles write=' : write.word : ' admin=' : admin.word : ' user=' : scram.user)" in fin and "'api refused request='" in ap, "")
 
     # ---- W13-W15. the messages ---------------------------------------------------------------------------------------------------------
@@ -3153,7 +3155,7 @@ mut("the API server does not load the gate", "apisrvr", drop_line(r"^void kernel
 mut("the API server loads the gate only at the first entry", "apisrvr",
     rx(r"^void kernel\(K\$NET, api\.net\.grant\)[^\n]*\n", "", re.M))
 mut("the API server loads the gate with the edit gates (first entry only)", "apisrvr",
-    lambda t: rx(r"^void kernel\(K\$NET, api\.net\.grant\)[^\n]*\n", "", re.M)(t).replace("if not(master.login.done) then\n   void kernel(K$VOC.EDIT,", "if not(master.login.done) then\n   void kernel(K$NET, api.net.grant)\n   void kernel(K$VOC.EDIT,", 1))
+    lambda t: rx(r"^void kernel\(K\$NET, api\.net\.grant\)[^\n]*\n", "", re.M)(t).replace("if not(master.login.done) then\n   master.login.done = @true", "if not(master.login.done) then\nvoid kernel(K$NET, api.net.grant)\n   master.login.done = @true", 1))
 mut("SDSYS over the API does not pass the NET gate", "apisrvr", drop_line(r"api\.net\.grant = @true"))
 mut("a program sets K$NET to 1", "bp:basic",lambda t: t + "\n   void kernel(K$NET, 1)\n")
 mut("a program turns the gate on with @true", "bp:catalog", lambda t: t + "\n   void kernel(K$NET, @true)\n")

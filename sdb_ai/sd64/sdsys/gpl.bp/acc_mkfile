@@ -1,0 +1,127 @@
+* ACC_MKFILE
+* SDSYS makes a file in another account, from SDSYS, by the account's register path (account-work-spec B2, B4).
+* Copyright (c) Donald Montaine
+*
+* START-HISTORY:
+* 02 Dec 26 dm S.321 New (account-work-spec B4: "CREATE.FILE from SDSYS into an account"; B1 left SDSYS no LOGTO-and-back from a program,
+*              so load.examples and load.help make their files here instead).
+* END-HISTORY
+*
+* START-DESCRIPTION:
+*
+*    call !acc_mkfile(acc.name, file.name, kind, made, err)
+*
+*    The administrator's only.  Makes the file file.name in the registered account acc.name as CREATE.FILE would there:
+*    a dictionary (dynamic) and a data part (kind 'directory' or 'dynamic'), both named in lower case in the account's own
+*    directory, the F pointer in the account's VOC with the paths relative to the account, and the @id record.  Nothing
+*    is made when the VOC already has the name, or either part exists on disk (err says which).  Then everything it made
+*    is given to the account (!acc_own, B4).  made: the paths made, one per field.  err: '' or why not.
+*
+* END-DESCRIPTION
+*
+* START-CODE
+
+$internal
+subroutine acc_mkfile(acc.name, file.name, kind, made, err)
+$catalog !acc_mkfile
+
+$include keys.h
+$include int$keys.h
+
+   made = ''
+   err = ''
+   if not(kernel(K$ADMINISTRATOR, -1)) then
+      err = sysmsg(2001) ;* Command requires administrator privileges
+      return
+   end
+   acc.name = downcase(acc.name)
+   file.name = downcase(file.name)
+   if kind # 'directory' and kind # 'dynamic' then
+      err = 'kind ' : kind : ' is not directory or dynamic'
+      return
+   end
+   if acc.name = '' or acc.name = 'sdsys' or file.name = '' then
+      err = 'no account or file named'
+      return
+   end
+   openpath @sdsys : @ds : 'accounts' to acc.f else
+      err = 'the register could not be opened'
+      return
+   end
+   read acc.rec from acc.f, acc.name else
+      close acc.f
+      err = 'the account ' : acc.name : ' is not registered'
+      return
+   end
+   close acc.f
+   acc.dir = parse.pathname.tokens(acc.rec<ACC$PATH>)
+
+   openpath acc.dir : @ds : 'voc' to voc.f else
+      err = 'the VOC of ' : acc.name : ' could not be opened'
+      return
+   end
+   readv x from voc.f, file.name, 0 then
+      close voc.f
+      err = file.name : ' is already in the VOC of ' : acc.name
+      return
+   end
+
+   os.name = ospath(file.name, OS$MAPPED.NAME)
+   data.rel = os.name
+   dict.rel = os.name : '.dic'
+   data.path = acc.dir : @ds : data.rel
+   dict.path = acc.dir : @ds : dict.rel
+   if ospath(data.path, OS$EXISTS) or ospath(dict.path, OS$EXISTS) then
+      close voc.f
+      err = data.path : ' or its dictionary already exists'
+      return
+   end
+
+   case.flags = FL$FLAGS.NOCASE
+   create.file dict.path dynamic flags case.flags
+   if status() then
+      close voc.f
+      err = dict.path : ' could not be made (status ' : status() : ')'
+      return
+   end
+   made<-1> = dict.path
+   if kind = 'directory' then
+      create.file data.path directory
+   end else
+      create.file data.path dynamic flags case.flags
+   end
+   if status() then
+      close voc.f
+      err = data.path : ' could not be made (status ' : status() : ')'
+      return
+   end
+   made<-1> = data.path
+
+   voc.rec = 'F' : @fm : data.rel : @fm : dict.rel
+   recordlocku voc.f, file.name
+   write voc.rec to voc.f, file.name
+   close voc.f
+
+   openpath dict.path to dict.f then
+      id.rec = "D" : @fm : "0" : @fm : "" : @fm : file.name : @fm
+      id.rec := if kind = 'directory' then "12L" else "10L"
+      id.rec := @fm : "S" : @fm
+      write id.rec to dict.f, "@id"
+      close dict.f
+   end
+
+*  B4: the parts and what is inside the dynamic parts (%0, %1) belong to the account
+   own = made
+   for mi = 1 to dcount(made, @fm)
+      for each leaf in '%0' : @fm : '%1'
+         if ospath(made<mi> : @ds : leaf, OS$EXISTS) then own<-1> = made<mi> : @ds : leaf
+      next leaf
+   next mi
+   call !acc_own(acc.name, own, n.own, own.err)
+   if own.err # '' then err = own.err
+   void kernel(K$AUDIT, 'acc.mkfile account=' : acc.name : ' file=' : file.name : ' kind=' : kind : ' owned=' : n.own)
+   return
+
+end
+
+* END-CODE

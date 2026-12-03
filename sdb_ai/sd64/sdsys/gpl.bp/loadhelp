@@ -4,6 +4,8 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 02 Dec 26 dm  S.319: the shared account is reached by its register path, not by LOGTO (after which the administrator's way back is typed only);
+*               context.help is made there by !acc_mkfile.  Message 11837 (could not enter the shared account) is no longer shown.
 * 28 Oct 26 dm  S.87: CLOSESEQ and EQU are gone as statements: this program says CLOSE and EQUATE.
 * 23 Oct 26 dm  New (S.75; the owner: "Context help should be stored in the shared account as the file context.help, keyed using whatever id system you wish").
 * END-HISTORY
@@ -19,7 +21,7 @@
 *   a record the administrator added under an id that is not shipped is kept.  The shipped records are replaced, so a change to a shipped record is made in
 *   helptext, not in the file.
 *
-*   It enters the shared account (as the administrator may, and as the installer does) and goes back to the account it began in.  A file that cannot be
+*   It reaches the shared account by its register path from the account it runs in (since 2 Dec 26; it used LOGTO before).  A file that cannot be
 *   read, or that has no title or a name that is not a key, is skipped and named.
 *
 * END-DESCRIPTION
@@ -53,17 +55,13 @@ $include err.h
    end
    close acc.f
 
-   origin = @who
-   execute 'logto shared' capturing lt
-   if downcase(@who) # 'shared' then
-      if @who # origin then execute 'logto ' : origin capturing lt
-      stop sysmsg(11837)                                         ;* Could not enter the shared account
-   end
-
-   open 'context.help' to hf else
-      execute 'create.file context.help dynamic' capturing mk
-      open 'context.help' to hf else
-         execute 'logto ' : origin capturing lt
+* 2 Dec 26 dm - S.319 / S.321 (account-work-spec B1, B2): THE SHARED ACCOUNT IS REACHED BY ITS REGISTER PATH, NOT BY LOGTO.  After a LOGTO the
+*   session is that account, without the administrator flag, and the way back is taken only typed at the prompt; so the file is opened by
+*   its path from here, and made there by !acc_mkfile (which gives it to the account) when it is absent.
+   hpath = parse.pathname.tokens(arec<ACC$PATH>) : @ds : 'context.help'
+   openpath hpath to hf else
+      call !acc_mkfile('shared', 'context.help', 'dynamic', mk.made, mk.err)
+      openpath hpath to hf else
          stop sysmsg(11838)                                      ;* Could not make the file context.help
       end
    end
@@ -87,7 +85,6 @@ $include err.h
    repeat
    close hf
 
-   execute 'logto ' : origin capturing lt
    void kernel(K$AUDIT, 'load.help new=' : n.new : ' changed=' : n.changed : ' same=' : n.same : ' skipped=' : n.bad)
    display sysmsg(11839, n.new, n.changed, n.same, n.kept)           ;* SYSMSG takes four places
    @system.return.code = (if n.bad then -ER$FAILED else 0)

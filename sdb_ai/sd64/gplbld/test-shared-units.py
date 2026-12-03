@@ -466,7 +466,8 @@ def checks(srcs):
        and re.search(r"api\.shared\.write\.grant = \(upcase\(trim\(acc\.rec<ACC\$SHARED\.WRITE>\)\) = 'YES'\)", ap) is not None
        and ordered(ap, "api.shared.read.grant = @false", "read acc.rec from acc.f, downcase(new.account) then", "api.shared.read.grant = (", "api.shared.write.grant = (",
                    "void kernel(K$SHARED.READ,  api.shared.read.grant)", "void kernel(K$SHARED.WRITE, api.shared.write.grant)", "void kernel(K$NET, api.net.grant)")
-       and 0 <= at(ap, "void kernel(K$SHARED.READ,  api.shared.read.grant)") < at(ap, "if not(master.login.done) then\n   void kernel(K$VOC.EDIT"), "")
+       and 0 <= at(ap, "void kernel(K$SHARED.READ,  api.shared.read.grant)") < at(ap, "\nvoid kernel(K$VOC.EDIT,  api.voc.grant)")   # 2 Dec 26 (S.319): the edit gates load at every entry too
+       and "if not(master.login.done) then\nvoid kernel(K$SHARED" not in ap, "")
     ck("G1c ...the OS user sdsys entering the sdsys account holds both ON (an API session of sdsys follows shared and can write its records but has no administrator flag, so no structure change), "
        "set BEFORE the api.net.grant = @true line that test-net-units B4c needs last",
        re.search(r"if downcase\(@logname\) = 'sdsys' and downcase\(new\.account\) = 'sdsys' then(?:\s*\n\s*api\.[\w.]+\.grant = @true)*\s*\n\s*api\.net\.grant = @true\s*\n\s*end", ap) is not None

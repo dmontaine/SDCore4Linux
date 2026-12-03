@@ -318,6 +318,15 @@ sdsys/gpl.bp/localsdsys      : none
 sdsys/voc_template/local.sdsys : pack-examples
 sdsys/messages/1417[5-9]     : none
 sdsys/messages/1418[0-4]     : none
+# 2 Dec 26 (S.319-S.321, account-work-spec B1, B3, B4): the helpers that reach another account from SDSYS, copy between accounts and give
+#   what SDSYS made to the account; LOGTO's refusal away from the prompt (14190) and copy.to.account's words (14191-14197)
+sdsys/gpl.bp/acc_own         : runin examples tool-entries
+sdsys/gpl.bp/acc_mkfile      : examples
+sdsys/gpl.bp/acc_copy        : tool-entries
+sdsys/gpl.bp/copytoaccount   : tool-entries pack-examples
+sdsys/voc_template/copy.to.account : tool-entries pack-examples
+sdsys/messages/14190         : runin
+sdsys/messages/1419[1-7]     : tool-entries
 sdsys/newvoc/receive         : sftp
 sdsys/newvoc/send            : sftp
 sdsys/voc_template/receive   : sftp pack-examples

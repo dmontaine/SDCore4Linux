@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 02 Dec 26 dm S.319 (account-work-spec B1, P1): a phantom of the sdsys OS user without the flag stays in the account it was started in; the edit
+*              gates are loaded here and again by every LOGTO (the entered account decides, owner 2 Dec), no longer at sign-on only.
 * 23 Nov 26 dm The sign-on banner says "SD Core for Linux, version LC2.0-0" ("String Database" is shown nowhere; owner 22 Nov).
 * 20 Nov 26 dm Windows 364: update.accounts all refused (10172) before any VOC is touched; 5200 is said here, after that test, not by cproc.
 * 18 Nov 26 dm S.268: the umask follows the account at sign-on - 022 in SDSYS, whose group is every SD user; 002 elsewhere, as before.
@@ -447,6 +449,28 @@ deffun is_grp_member(user,group) calling '!is_grp_member'
 
          
 
+* 2 Dec 26 dm - S.319 (account-work-spec P1): A PHANTOM OF THE sdsys OS USER WITHOUT THE ADMINISTRATOR FLAG was started outside SDSYS, by
+*   the administrator's session after a LOGTO (CPROC's entry block gives it no flag).  It stays in the account it was started in - the
+*   registered account whose directory it is in - as the session that started it was.  None found ends it.  The suspension test after
+*   the case applies; the switches below are that account's, and the kernel keeps SH and OS.EXECUTE off for it.
+      case is.phantom and downcase(@logname) = 'sdsys' and not(kernel(K$ADMINISTRATOR,-1))
+         acc.path = ospath('', OS$CWD)
+         select acc.f to 12
+         loop
+            readnext acc.id from 12 else exit
+            read acc.rec from acc.f, acc.id then
+               if parse.pathname.tokens(acc.rec<ACC$PATH>) = acc.path then
+                  initial.account = acc.id
+                  exit
+               end
+            end
+         repeat
+         clearselect 12
+         if initial.account = '' or initial.account = 'sdsys' then
+            audit.reason = 'phantom outside a registered account'
+            goto terminate.connection
+         end
+
 * 20240323 mab if sd command issued with sudo (K$ADMINISTRATOR set by cproc)
 *   and no account given wirh -a command, assume sdsys 
       case kernel(K$ADMINISTRATOR,-1)  ;* user id 0, "sudo sd"
@@ -522,8 +546,9 @@ deffun is_grp_member(user,group) calling '!is_grp_member'
 *   record says 'no' (a BLANK field means on: the one gate that is open by default); write is OFF unless 'yes'.  The record always exists here.
    void kernel(K$SHARED.READ,  upcase(trim(acc.rec<ACC$SHARED.READ>)) # 'NO')      ;* blank = ON
    void kernel(K$SHARED.WRITE, upcase(trim(acc.rec<ACC$SHARED.WRITE>)) = 'YES')
-* 17 Oct 26 dm - S.64: the edit gates are loaded HERE ONLY, at sign-on, and CPROC's logto neither reloads nor restores them
-*   (owner, 17 Oct: the account the person signed on to decides, wherever they go with LOGTO).  Off unless 'yes'.
+* 17 Oct 26 dm - S.64: the edit gates, off unless 'yes'.
+* 2 Dec 26 dm - S.319: CPROC's logto loads them again from the entered account's record (owner, 2 Dec: after LOGTO the session is
+*   exactly the entered account; account-work-spec B1).  Until then the sign-on account decided wherever the person went.
    void kernel(K$VOC.EDIT,  upcase(trim(acc.rec<ACC$VOC.EDIT>)) = 'YES')
    void kernel(K$BP.EDIT,   upcase(trim(acc.rec<ACC$BP.EDIT>)) = 'YES')
    void kernel(K$DICT.EDIT, upcase(trim(acc.rec<ACC$DICT.EDIT>)) = 'YES')

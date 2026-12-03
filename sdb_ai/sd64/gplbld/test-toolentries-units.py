@@ -96,7 +96,15 @@ def checks(src, voc, helps):
                   "call $tk_confirm(usent, ulines, '', res, cmsg)",                          # the box that shows create.file of the undo file
                   "call $tk_confirm(usent, ulines, '', res, cmsg, sysmsg(11955))",           # U's box (T27)
                   "writeu gnew on gf, eid on error",                                         # G's one data write (T26)
-                  "writeu ur on gf, uid on error")                                           # U's one put-back (T27)
+                  "writeu ur on gf, uid on error",                                           # U's one put-back (T27)
+                  # 2 Dec 26 (S.320, account-work-spec B3): T, copy to another account - its check and its write are !acc_copy's (the pointer rule,
+                  # the undo file, the compile and the audit are there, held by test-accountwork-units.py), its one box shows copy.to.account
+                  "call !acc_copy(ea, cfn, eid, cto, 'check', cres, cwhy, ccomp, ccout)",
+                  "call $tk_confirm(csent, clines, '', res, cmsg, sysmsg(14197), cbtn)",
+                  "call !acc_copy(ea, cfn, eid, cto, (cres = 'exists'), cres, cwhy, ccomp, ccout)",
+                  # 2 Dec 26 (S.321, B4): a program E, N or G wrote is given to its account (!acc_own: chown through the root helper, or group write)
+                  "if ospath(hpath, OS$EXISTS) then call !acc_own(ea, hpath, hn.own, h.own.err)",
+                  "if gkd = 3 then call !acc_own(ea, rp : @ds : ospath(eid, OS$MAPPED.NAME), gn.own, g.own.err)")
     forbidden = [(n, s) for n, s in forbidden if s not in GC_ALLOWED]
     writes = [s for n, s in lines if re.search(r"(^|[\s;(])write\s", unquote(s) + " ")]
     deletes = [s for n, s in lines if re.search(r"(^|[\s;(])delete\s", unquote(s) + " ")]
@@ -122,7 +130,7 @@ def checks(src, voc, helps):
        "file or the .out file beside it (thirteen opens: the list; the VOC, the dictionaries, the .out file and the program files in collect.account; the entry under the cursor in the VOC, in "
        "a dictionary and in a program file; the register and the account's VOC again in edit.record, for E and N; and D's .out file of a program, M6a); the other opens are SDSYS's own VOC (the pointer) and the file "
        "that pointer leads to, which is judged before the IDE is given it",
-       kinds == ["dict", "global", "prog", "register", "voc"] and len(opens) == 16 and txt.count("close ") >= 16      # G (3 Nov 26): the register and the VOC again in gc.account / gc.file, and the file gc.file judged (T25)
+       kinds == ["dict", "global", "prog", "register", "voc"] and len(opens) == 17 and txt.count("close ") >= 17      # G (3 Nov 26): the register and the VOC again in gc.account / gc.file, and the file gc.file judged (T25); 2 Dec 26 (S.320): T reads the VOC entry it shows in its box
        and len(re.findall(r"^open 'voc' to svf else$", txt, re.M)) == 1 and len(re.findall(r"^open 'voc' to svf then$", txt, re.M)) == 2
        and len(re.findall(r"^open dfl, qn to tf else$", txt, re.M)) == 1, "%s %d" % (kinds, len(opens)))
     cap = "\n".join(s for n, s in section(lines, "collect.account:", "dclassify:"))
@@ -161,8 +169,8 @@ def checks(src, voc, helps):
     ck("T9 the filter and the find ask with screen ask, take the AI's argument as the default, and each clears the other",
        txt.count("screen ask ptxt width 40 value ai.arg") == 2 and txt.count("value ai.arg") == 2 and "filt = trim(ft)\nfnd = ''" in txt and "fnd = trim(ft)\nfilt = ''" in txt)
     keyrows = re.findall(r"call \$tk_keys\('add', keys, '([^']+)'", txt)
-    ck("T10 sixteen key rows: f1 enter f6 / f k e n d c b g u f5 ctrl-q esc (F6 the box key since S.176, where Tab was), and the AI is offered only what changes what is shown (pane filter find kind refresh), never an edit, a delete, a compile, a debug, a global change or its undo",
-       keyrows == ["f1", "enter", "f6", "/", "f", "k", "e", "n", "d", "c", "b", "g", "u", "f5", "ctrl-q", "esc"] and re.findall(r"call \$tk_keys\('ai', keys, '([^']+)'", txt) == ["pane", "filter", "find", "kind", "refresh"], "%s" % keyrows)
+    ck("T10 seventeen key rows: f1 enter f6 / f k e n d c b g u t f5 ctrl-q esc (F6 the box key since S.176, where Tab was; T the copy to another account, 2 Dec 26, S.320), and the AI is offered only what changes what is shown (pane filter find kind refresh), never an edit, a delete, a compile, a debug, a global change, its undo or a copy",
+       keyrows == ["f1", "enter", "f6", "/", "f", "k", "e", "n", "d", "c", "b", "g", "u", "t", "f5", "ctrl-q", "esc"] and re.findall(r"call \$tk_keys\('ai', keys, '([^']+)'", txt) == ["pane", "filter", "find", "kind", "refresh"], "%s" % keyrows)
     er = "\n".join(s for n, s in section(lines, "edit.record:", "sweep.pointers:"))
     ho = "\n".join(s for n, s in section(lines, "hand.over:", "do.filter:"))
     de = "\n".join(s for n, s in section(lines, "do.edit:", "do.delete:"))
@@ -259,7 +267,10 @@ def checks(src, voc, helps):
        and 0 <= at("if not(in.ok) then") < at("if emode = 'debug' then\ngosub drop.pointer\ngosub debug.reached\nreturn\nend") < i_aud
        and "copt = ' debugging'\ngosub compile.in.account" in drr
        and 0 <= drr.find("if not(cok) then") < drr.find("void kernel(K$AUDIT, 'master debug account=") < drr.find("execute dbsent") < drr.find("gosub retake.page")
-       and "dbsent = 'run.in ' : ea : ' debug ' : efl : ' ' : eid" in drr and "execute sent\ngosub drop.pointer\ngosub retake.page" in ho
+       and "dbsent = 'run.in ' : ea : ' debug ' : efl : ' ' : eid" in drr
+       # 2 Dec 26 (S.321, B4): between the pointer given back and the page taken again, a program the editor saved is given to its account
+       and "execute sent\ngosub drop.pointer\nif kind = 3 then\nhpath = rp : @ds : ospath(eid, OS$MAPPED.NAME)" in ho
+       and 0 <= ho.find("call !acc_own(ea, hpath, hn.own, h.own.err)") < ho.find("gosub retake.page")
        and "c.opt = ' debugging'\ngosub do.compile\nif c.ok then" in imb and "execute 'run.in ' : in.acct : ' debug ' : in.file : ' ' : c.id trapping aborts" in imb
        and "execute 'debug" not in imb,
        "dg %d drr %d imb %d" % (len(dg), len(drr), len(imb)))

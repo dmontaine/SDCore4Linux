@@ -1,6 +1,56 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+2 Dec 26  WHAT SDSYS MAKES INSIDE AN ACCOUNT BELONGS TO THAT ACCOUNT.
+
+             What        - A file or record SDSYS writes into another account is given to that account: for a user
+                           account, its owner becomes the account's own Linux user (through the root helper); for a
+                           group account, the owner stays sdsys and the account's group can read and write it.  This
+                           is done for a program the master files page (tool.entries) edits, makes or changes with G,
+                           for a record copied with T or copy.to.account, for what run.in's basic and catalog make
+                           (the compiled program and the private catalogue entry), and for the example programs and
+                           files load.examples makes in an account it is given.
+             Why         - the owner (2 Dec 2026): "I can't imagine that sdsys would own files that are created by a
+                           different account in their own directory."  The account's users must be able to read,
+                           change (as its gates allow), compile and run what the administrator put there.  SD Core for
+                           Windows does the same.
+             Does NOT    - Change a file on every write: only at the places named above.  A VOC entry or a
+                           dictionary item is a record inside a file the account already owns, so nothing changes.
+
+2 Dec 26  COPY.TO.ACCOUNT, AND T ON THE MASTER FILES PAGE: COPY A RECORD FROM ONE ACCOUNT INTO ANOTHER.
+
+             What        - copy.to.account <from-account> <file> <id> <to-account> [replace] copies one VOC entry
+                           (file voc), dictionary item (dict <file>) or program (a program file) into the file of
+                           the same name in another registered account.  On tool.entries, T does the same for the
+                           record under the cursor, with the target picked from a list and one box that shows the
+                           command.  A record that is already there is replaced only with replace (the box offers
+                           Replace only then), and the old one is kept so that U on the page puts it back.  A
+                           program is compiled in the target account through run.in.  It is audited as master copy.
+             Why         - the owner (2 Dec 2026): "Yes the ability to copy between accounts needs to be added."
+                           Changes are made as SDSYS and then copied to the account that runs them.  SD Core for
+                           Windows has the same command and key.
+             Does NOT    - Copy into sdsys, follow a pointer out of an account (a file pointer or Q pointer that
+                           would lead outside the target account is refused), or catalog the program.
+
+2 Dec 26  AFTER LOGTO THE SESSION IS EXACTLY THE ACCOUNT YOU ENTERED.
+
+             What        - LOGTO now loads the entered account's three edit gates (voc, bp, dict) as well as its other
+                           switches; until now the account you signed on to decided them wherever you went.  When
+                           SDSYS uses LOGTO to enter another account, the administrator's rights are switched off
+                           there, and SH and OS.EXECUTE stay off whatever the account allows; LOGTO SDSYS, typed at
+                           the command prompt, brings them back.  A LOGTO made by a program or a paragraph in such a
+                           session is refused (message 14190).  A phantom started there runs in that account, not as
+                           the administrator.  The same holds over the API (SDLogto).  load.examples, remove.examples
+                           and load.help no longer LOGTO into an account: they reach it from SDSYS.
+             Why         - the owner (2 Dec 2026): after LOGTO "the session is exactly the entered account", the same
+                           on SD Core for Linux and SD Core for Windows.  LOGTO is for looking at an account as its
+                           users see it; changes to it are made from SDSYS (tool.entries, run.in, copy.to.account).
+                           Without this, a program in the account run by the administrator ran with the
+                           administrator's rights.
+             Does NOT    - Change a person's own LOGTO into an account they may enter, except that the entered
+                           account's edit gates now apply; a group account's members get the group account's gates.
+                           Nothing changes for SD Core Solo for Linux.
+
 1 Dec 26  THE UNINSTALL NO LONGER OFFERS TO RESTART THE COMPUTER.
 
              What        - deletesdcore.sh ends with a notice, SIGN OUT AND BACK IN before you install SD Core again,

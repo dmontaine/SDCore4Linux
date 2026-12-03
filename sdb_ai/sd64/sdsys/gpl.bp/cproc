@@ -18,6 +18,10 @@
 * 
 * 
 * START-HISTORY:
+* 02 Dec 26 dm S.319 (account-work-spec B1, P1; Windows leads): LOGTO is the entered account.  The administrator flag is off outside SDSYS; the mark
+*              K$OS.SDSYS.USER (174) admits LOGTO SDSYS and puts the flag back, and is what makes a LOGTO the administrator's (no LOGIN, the prompt);
+*              a marked session away from SDSYS takes LOGTO only typed at the prompt (14190); the edit gates are loaded at LOGTO (load.edit.gates);
+*              a phantom the sdsys OS user starts outside SDSYS is not granted the flag.
 * 30 Nov 26 dm sdsys over ssh: the greeting (11795) names the computer in words, not ::1 (owner, of SD Core for Windows' same greeting); the audit keeps the address.
 * 20 Nov 26 dm Windows 364: int.update.accounts no longer says 5200 before $LOGIN; LOGIN says it after the mode 4 refusal test.
 * 18 Nov 26 dm S.268: set.account.umask - 022 in SDSYS (group sdusers, every SD user), 002 elsewhere; after LOGTO, RUN.IN and revert.account.
@@ -541,6 +545,16 @@ $else
 $endif
       end
 $ifndef IS_INSTALL
+* 2 Dec 26 dm - S.319 (account-work-spec P1, agreed with Windows 2 Dec): A PHANTOM STARTED OUTSIDE SDSYS IS NOT THE ADMINISTRATOR.  A phantom
+*   is a new sd process in its parent's directory, with the parent's OS user and audit login uid, so a phantom that the administrator's
+*   session started after a LOGTO into an account passed every question below and was granted the flag; $LOGIN then took it into SDSYS.  A
+*   program of the account, which its own user may have written, could so start an administrator.  Such a phantom now gets no flag and no
+*   mark (K$OS.SDSYS.USER): $LOGIN keeps it in the account it was started in, with that account's switches, less SH and OS.EXECUTE (the
+*   kernel refuses both to a sdsys-OS-user process without the flag).  A phantom started in SDSYS itself is granted as before.
+      if is.phantom and downcase(kernel(K$USERNAME, 0)) = 'sdsys' and not(kernel(K$PATH.IN, @sdsys : @fm : ospath('', OS$CWD))) then
+         void kernel(K$AUDIT, 'elevation not given reason=phantom started outside sdsys')
+         goto elevation.done
+      end
 *   downcase: kernel(K$USERNAME, 0) is the OS account, and the comparison must
 *   not depend on who typed what.
       if downcase(kernel(K$USERNAME, 0)) = 'sdsys' and env('SSH_CONNECTION') = '' and env('SSH_TTY') = '' then
@@ -3032,13 +3046,30 @@ int.logto:
 * 20240330 mab only root can logto sdsys
 * 18 Sep 26 dm - TEARDOWN (S.26).  SDSYS is entered by running SD as the sdsys OS user - the entry block above.
 * 15 Nov 26 dm - OWNER DECISION (relayed by Windows, its RELEASE_1.1 310): "the admin needs to be able to logto a users account and then log back
-*   to sdsys without having to log out each time".  LOGTO SDSYS is taken ONLY by a session that is the administrator: the flag K$ADMINISTRATOR,
-*   which only the entry block above grants (an sdsys login, local or over ssh, or a root-started scheduled job), which only an $internal
-*   program can set, and which a LOGTO never clears - so the session that reached another account FROM SDSYS can come back.  Every other
-*   session is refused exactly as before, whatever account it is in; nothing is opened to anybody who did not already hold SDSYS.  RUN.IN's
-*   command is refused above, before this.
+*   to sdsys without having to log out each time".  LOGTO SDSYS is taken ONLY by a session that was admitted to SDSYS: since 2 Dec 26 (S.319)
+*   the mark K$OS.SDSYS.USER, set by the kernel when the entry block grants the flag (an sdsys login, local or over ssh, a root-started
+*   scheduled job) and never cleared, while the flag itself goes off on leaving SDSYS.  Every other session is refused exactly as before,
+*   whatever account it is in; nothing is opened to anybody who did not already hold SDSYS.  RUN.IN's command is refused above, before this.
+* 2 Dec 26 dm - S.319 (account-work-spec B1, Windows leading; owner 2 Dec: "Behaviors need to be the same between the two Core versions").  THE
+*   SESSION IS THE ENTERED ACCOUNT.  The administrator flag goes OFF on leaving SDSYS (below, after the account is entered), so it no longer
+*   says who may come back: the mark K$OS.SDSYS.USER does (this process was admitted to SDSYS; kernel-held, never cleared, a phantom starts
+*   without it).  logto.marked is that mark.
+*   A MARKED SESSION AWAY FROM SDSYS TAKES LOGTO ONLY TYPED AT THE COMMAND PROMPT: the bottom command processor, outside any paragraph, not the
+*   API.  Away from SDSYS the session may run the account's own code - its programs, paragraphs and menus, which the account's own user
+*   writes - and without this a planted EXECUTE 'LOGTO SDSYS' would bring the administrator flag back to that code, and a LOGTO into another
+*   account would carry it there with that account's gates.  Refused with 14190, audited, nothing changed.  In SDSYS (the flag held) a
+*   program's LOGTO is SDSYS's own and is not limited.
    into.sdsys = (downcase(new.account) = "sdsys")
-   if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then
+   logto.marked = kernel(K$OS.SDSYS.USER, 0)
+   if logto.marked and not(kernel(K$ADMINISTRATOR, -1)) then
+      if kernel(K$CPROC.LEVEL, 0) # 1 or pa.depth # 0 or kernel(K$IS.SDAPISRVR, 0) then
+         display sysmsg(14190) ;* logto is taken here only when typed at the command prompt
+         void kernel(K$AUDIT, 'logto refused account=' : downcase(new.account)[1, 40] : ' reason=not typed at the command prompt')
+         unwinding = 2
+         return
+      end
+   end
+   if into.sdsys and not(logto.marked) then
 * 07 Oct 26 - 10002 has two lines; one DISPLAY of it put the raw field mark on the screen, so
 *   it is shown a line at a time, as 10190/10191/10195 are (19 Sep).
       lg.msg = sysmsg(10002) ;* entered only by running SD as the sdsys OS user
@@ -3075,8 +3106,15 @@ int.logto:
    end
 
    * Execute ON.LOGTO paragraph, if present
+* 2 Dec 26 dm - S.319 (account-work-spec B1 (F)): not for a session admitted to SDSYS that is away from it.  ON.LOGTO is the account being
+*   LEFT, and that account's own code does not run in the administrator's session on the way out, as its LOGIN does not on the way in.
+*   SDSYS's own ON.LOGTO (the flag held) still runs.
 
-   read voc.rec from voc, "ON.LOGTO" then
+   voc.rec = ''
+   if not(logto.marked) or kernel(K$ADMINISTRATOR, -1) then
+      read voc.rec from voc, "ON.LOGTO" else voc.rec = ''
+   end
+   if voc.rec # '' then
       at.command = ""
       new.sentence = "ON.LOGTO"
       gosub proc.sentence
@@ -3168,7 +3206,9 @@ int.logto:
       return to abort.cproc
    end
 
-   if  not(kernel(K$ADMINISTRATOR,-1)) and not(is_grp_member(@logname,acc.record<ACC$GROUP>)) then
+* 2 Dec 26 dm - S.319: the administrator's pass is the mark now (the flag is off once it has left SDSYS); no wider: only a session admitted
+*   to SDSYS holds it.
+   if  not(logto.marked) and not(is_grp_member(@logname,acc.record<ACC$GROUP>)) then
       display sysmsg(10003) ;* User not allowed in requested account
       void kernel(K$AUDIT, 'logto refused account=' : new.account : ' reason=not granted')  ;* 07 Oct 26 PAL-24
       if ospath(account.path, OS$CD) then return
@@ -3192,7 +3232,7 @@ int.logto:
 *   (sdext_eguid.c, 18 Sep), so the administrator's LOGTO picks up account
 *   groups created since the session started.  initgroups() grants sdsys no
 *   group it is not already a member of.
-   if kernel(K$ADMINISTRATOR, -1) then
+   if logto.marked then   ;* 2 Dec 26, S.319: the mark, not the flag
       call !EUID_SET('sdsys', rstat)
    end
 
@@ -3217,7 +3257,12 @@ int.logto:
    void kernel(K$SET.ACCOUNT, who)   ;* 14 Oct 26 - the user table's account (LISTU, sheet 24 and 29)
    voc = new.voc ; new.voc = 0   ;* Dereference temporary VOC file var
 
+* 2 Dec 26 dm - S.319 (account-work-spec B1).  THE ADMINISTRATOR FLAG FOLLOWS THE ACCOUNT: on in SDSYS for a marked session (the way back puts
+*   it back), off everywhere else.  Set BEFORE the switches, so that the kernel's rule for a sdsys-OS-user process (no SH or OS.EXECUTE
+*   without the flag, P1) judges them with the flag as it will stand.  Until 2 Dec the flag was kept on leaving SDSYS (the 15 Nov decision).
+   void kernel(K$ADMINISTRATOR, into.sdsys and logto.marked)
    gosub load.account.switches   ;* the account-scoped switches, from the new account's own register record (3 Nov 26: one routine, shared with RUN.IN)
+   gosub load.edit.gates         ;* 2 Dec 26, S.319: and the three edit gates, from the same record
    gosub set.account.umask       ;* 18 Nov 26, S.268
 
    void kernel(K$AUDIT, 'logto account=' : new.account)  ;* 11 Sep 26 - PORT_ADOPTION 13; lower case 07 Oct 26 PAL-24
@@ -3245,7 +3290,9 @@ logto.unwind:
 *   made by an ADMINISTRATOR session runs NO LOGIN paragraph of the account it enters and does not open the home screen: the session lands at the command prompt.  None of the
 *   account's own start-up code runs in the administrator's session (the tighter behaviour).  An ordinary user's LOGTO is unchanged.  K$ADMINISTRATOR is the administrator's, the
 *   session of SDSYS (and a scheduled administrator job); run.in never reaches here (it refuses LOGTO, and runs no LOGIN).
-   logto.admin = kernel(K$ADMINISTRATOR, -1)
+* 2 Dec 26 dm - S.319: "the administrator's" is the mark now (the flag is off in the account entered); a session admitted to SDSYS, and only
+*   such a session, still lands at the prompt with no LOGIN run (account-work-spec B1 (F), as Windows asks K$OS.SDSYS.USER).
+   logto.admin = logto.marked
    if logto.admin then login.voc.id = ''
 
 * 16 Oct 26 dm - QM4 Fixes item 30: RESET ALL.  The account has been entered and ON.LOGTO has run; what is left is the LOGIN of the
@@ -3301,6 +3348,17 @@ load.account.switches:
 *   write.  Fail closed.  new.account cannot tell the two cases apart (it is reassigned from the path above); the record's path field can.
    void kernel(K$SHARED.READ,  (acc.record<ACC$PATH> # '') and (upcase(trim(acc.record<ACC$SHARED.READ>)) # 'NO'))
    void kernel(K$SHARED.WRITE, (acc.record<ACC$PATH> # '') and (upcase(trim(acc.record<ACC$SHARED.WRITE>)) = 'YES'))
+   return
+
+* LOAD.EDIT.GATES  -  the three edit gates, from the register record in acc.record  (2 Dec 26 dm, S.319; account-work-spec B1)
+*   LOGTO only: after a LOGTO the session is exactly the entered account (owner, 2 Dec), so the gates are the entered account's, off unless
+*   'yes', as LOGIN loads them at sign-on.  Until 2 Dec they were the sign-on account's wherever LOGTO went (17 Oct).  Not in
+*   load.account.switches: RUN.IN narrows the gates itself and revert.account puts its own saved values back.  SDSYS's record has no edit
+*   fields, so the way back loads all three off; the administrator needs none (the flag passes every edit test).
+load.edit.gates:
+   void kernel(K$VOC.EDIT,  upcase(trim(acc.record<ACC$VOC.EDIT>)) = 'YES')
+   void kernel(K$BP.EDIT,   upcase(trim(acc.record<ACC$BP.EDIT>)) = 'YES')
+   void kernel(K$DICT.EDIT, upcase(trim(acc.record<ACC$DICT.EDIT>)) = 'YES')
    return
 
 * 18 Nov 26 dm - S.268: THE UMASK FOLLOWS THE ACCOUNT the session is now in (account.path): 022 in SDSYS, whose directory's group is sdusers
@@ -3550,7 +3608,51 @@ int.runin:
    end
 
    gosub revert.account
+   gosub ri.give.output
    void kernel(K$AUDIT, 'run.in end account=' : ri.acct)
+   return
+
+* 2 Dec 26 dm - S.321 (account-work-spec B4).  WHAT RUN.IN MADE IN THE ACCOUNT BELONGS TO THE ACCOUNT: the compiled object of basic and catalog (the
+*   .out file and the program's record in it) and, for catalog, the private catalogue and its entry.  The command ran as the sdsys OS user,
+*   so they were the sdsys user's.  Back in SDSYS (the flag is on again), !acc_own gives them to the account: the account's own user for
+*   a user account, group write for a group account.  A file that is not there is not named.  Nothing is said unless it fails.
+ri.give.output:
+   if ri.cmd # 'basic' and ri.cmd # 'catalog' then return
+   ri.prog = field(ri.rest, ' ', 4)
+   ri.own = ''
+   openpath acc.rec : @ds : 'voc' to ri.gv.f then
+      read ri.gorec from ri.gv.f, ri.file : '.out' else ri.gorec = ''
+      ri.gpcat = ''
+      if ri.cmd = 'catalog' then
+         ri.gpcat = 'cat'
+         read ri.lrec from ri.gv.f, '$PRIVATE.CATALOGUE' else
+            read ri.lrec from ri.gv.f, '$PRIVATE.CATALOG' else ri.lrec = ''
+         end
+         if upcase(ri.lrec[1, 1]) = 'X' then ri.gpcat = ri.lrec<2>
+      end
+      close ri.gv.f
+      if upcase(ri.gorec[1, 1]) = 'F' and ri.gorec<2> # '' then
+         ri.gq = ri.gorec<2>
+         if ri.gq[1, 1] = '@' then ri.gq = parse.pathname.tokens(ri.gq)
+         if ri.gq[1, 1] # @ds then ri.gq = acc.rec : @ds : ri.gq
+         ri.own<-1> = ri.gq
+         ri.gq := @ds : ospath(ri.prog, OS$MAPPED.NAME)
+         if ospath(ri.gq, OS$EXISTS) then ri.own<-1> = ri.gq
+      end
+      if ri.gpcat # '' then
+         ri.gq = ri.gpcat
+         if ri.gq[1, 1] # @ds then ri.gq = acc.rec : @ds : ri.gq
+         if ospath(ri.gq, OS$EXISTS) then
+            ri.own<-1> = ri.gq
+            ri.gq := @ds : ospath(ri.prog, OS$MAPPED.NAME)
+            if ospath(ri.gq, OS$EXISTS) then ri.own<-1> = ri.gq
+         end
+      end
+   end
+   if ri.own # '' then
+      call !acc_own(ri.acct, ri.own, ri.n.own, ri.own.err)
+      if ri.own.err # '' then void kernel(K$AUDIT, 'run.in owner account=' : ri.acct : ' reason=' : ri.own.err[1, 80])
+   end
    return
 
 * 11 Nov 26 dm - S.213.  SD's own words: the command word (the first of ri.sentence) and the option words (those after the names) against the shipped VOC.  The answer is

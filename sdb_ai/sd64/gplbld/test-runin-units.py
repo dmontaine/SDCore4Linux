@@ -100,7 +100,7 @@ def checks(src, voc_text, newvoc_names, extra=None):
     run = section(lines, "int.runin:", "ri.plain.word:")
     plain = section(lines, "ri.plain.word:", "revert.account:")      # comments are dropped, so the banner between the two labels is not in the way
     rev = section(lines, "revert.account:", "int.if:")
-    lsw = section(lines, "load.account.switches:", "int.runin:")
+    lsw = section(lines, "load.account.switches:", "load.edit.gates:")   # 2 Dec 26 (S.319): LOGTO's edit gates follow it, in their own routine
     logto = section(lines, "int.logto:", "load.account.switches:")
     a_n = next((n for n, s in lines if s == "abort.code = n"), None)
     b_n = next((n for n, s in lines if n and a_n and n > a_n and s == "begin case"), None)
@@ -351,7 +351,8 @@ def checks(src, voc_text, newvoc_names, extra=None):
        None not in (lg_tok, lg_act, lg_msg, lg_aud, lg_ret, lg_sys) and lg_tok < lg_act < lg_msg < lg_aud < lg_ret < lg_sys < lg_first,
        "token %s active %s msg %s audit %s return %s sdsys %s first change %s" % (lg_tok, lg_act, lg_msg, lg_aud, lg_ret, lg_sys, lg_first))
     # ---- 15 Nov 26, the owner's decision relayed by Windows (its row 310): the administrator's LOGTO SDSYS, the way back without signing out -------------
-    sy_if = first(logto, 'if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then')
+    # 2 Dec 26 (S.319, account-work-spec B1): the test is the mark K$OS.SDSYS.USER (logto.marked), since the flag is off outside SDSYS
+    sy_if = first(logto, 'if into.sdsys and not(logto.marked) then')
     sy_msg = first(logto, "lg.msg = sysmsg(10002)", sy_if or 0)
     sy_aud = first(logto, "void kernel(K$AUDIT, 'logto refused account=sdsys reason=sdsys is entered by its own session only')", sy_if or 0)
     sy_ret = first(logto, "return", sy_aud or 0)
@@ -360,10 +361,10 @@ def checks(src, voc_text, newvoc_names, extra=None):
     sy_path = first(logto, "acc.rec = @sdsys", sy_set or 0)
     sy_name = first(logto, "new.account = 'sdsys'", sy_set or 0)
     sy_cd = first(logto, "if not(ospath(acc.rec, OS$CD)) then")
-    ck("R52 LOGTO SDSYS: refused (10002, audited, return) for every session that is not the administrator - the test is the flag K$ADMINISTRATOR and nothing else - "
+    ck("R52 LOGTO SDSYS: refused (10002, audited, return) for every session that was not admitted to SDSYS - the test is the mark K$OS.SDSYS.USER and nothing else (S.319) - "
        "and taken by the administrator's, which then enters the system directory itself (acc.rec = @sdsys after the register is read, before the directory change), never a path the register holds",
        None not in (lg_sys, sy_if, sy_msg, sy_aud, sy_ret, sy_reg, sy_set, sy_path, sy_name, sy_cd) and lg_sys < sy_if < sy_msg < sy_aud < sy_ret < sy_reg < sy_set < sy_path < sy_cd
-       and sy_name < sy_cd and count(logto, "into.sdsys") == 3,
+       and sy_name < sy_cd and count(logto, "into.sdsys") == 4 and count(logto, "void kernel(K$ADMINISTRATOR, into.sdsys and logto.marked)") == 1,
        "set %s if %s msg %s audit %s return %s register %s path-if %s path %s name %s cd %s" % (lg_sys, sy_if, sy_msg, sy_aud, sy_ret, sy_reg, sy_set, sy_path, sy_name, sy_cd))
     if extra is not None and "_voc_ref" in extra:
         vsrc = extra["_voc_ref"]
@@ -604,10 +605,12 @@ MUTANTS += [
 ]
 M_LOGTOBACK = len(MUTANTS)            # 15 Nov 26: the administrator's LOGTO SDSYS (R52); --selftest --from=M_LOGTOBACK
 MUTANTS += [
-    ("LOGTO SDSYS is refused to the administrator too", "cproc", "   if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then", "   if into.sdsys then"),
-    ("LOGTO SDSYS is taken by everybody", "cproc", "   if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then", "   if into.sdsys and @false then"),
-    ("LOGTO SDSYS is taken by a session SH is on for", "cproc", "   if into.sdsys and not(kernel(K$ADMINISTRATOR, -1)) then", "   if into.sdsys and not(kernel(K$SH, -1)) then"),
+    # 2 Dec 26 (S.319): the test is the mark (logto.marked, K$OS.SDSYS.USER); the flag is off outside SDSYS
+    ("LOGTO SDSYS is refused to the administrator too", "cproc", "   if into.sdsys and not(logto.marked) then", "   if into.sdsys then"),
+    ("LOGTO SDSYS is taken by everybody", "cproc", "   if into.sdsys and not(logto.marked) then", "   if into.sdsys and @false then"),
+    ("LOGTO SDSYS is taken by a session SH is on for", "cproc", "   if into.sdsys and not(logto.marked) then", "   if into.sdsys and not(kernel(K$SH, -1)) then"),
     ("the way back takes the register's path", "cproc", "      acc.rec = @sdsys\n", ""),
+    ("the flag is kept on leaving SDSYS (the rule before S.319)", "cproc", "   void kernel(K$ADMINISTRATOR, into.sdsys and logto.marked)\n", ""),
 ]
 
 
