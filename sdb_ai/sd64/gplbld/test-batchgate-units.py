@@ -176,7 +176,14 @@ def checks(src, messages=MESSAGES, installsdcore=None, deletesdcore=None):
        f"line {type_test}")
 
     ok_true_all = [n for n in find_all(lines, OK_TRUE) if label is None or n > label]
-    ck("B14 batch.ok is set true EXACTLY ONCE, and it is the routine's last act",
+    # 3 Dec 26 (S.322, account-work-spec P2): the one other grant is run.in run's ticket (a root-written file in /run/sd-runin naming this account and
+    #   exactly this sentence, RUN or DEBUG), which comes BEFORE the one-token test; test-runinas-units.py L2 holds its conditions.  Exactly one such.
+    tk_first = find(lines, "rt.path = env('SD_RUNIN_TICKET')", start=(label or 0))
+    tk_last = find(lines, "if index(batch.command, ' ', 1) then", start=(tk_first or 0))   # the one-token test (its comment lines are not code)
+    tk_grants = [n for n in ok_true_all if tk_first is not None and tk_last is not None and tk_first < n < tk_last]
+    ok_true_all = [n for n in ok_true_all if n not in tk_grants]
+    ck("B14t the ticket grant of run.in run is exactly one, inside the ticket block, before the one-token test", len(tk_grants) == 1, f"{tk_grants}")
+    ck("B14 batch.ok is set true EXACTLY ONCE outside the ticket block, and it is the routine's last act",
        len(ok_true_all) == 1, f"occurrences at {ok_true_all}")
     if len(ok_true_all) == 1 and type_test is not None:
         ck("B14b and that line comes AFTER the type test (nothing falls through)",

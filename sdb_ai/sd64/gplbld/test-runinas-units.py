@@ -95,7 +95,16 @@ def checks(s, run_dry=True):
     ck("H7 env -i with TERM, HOME, USER, LOGNAME and PATH only, setpriv, then sd -A<account> \"VERB file program\", exec'd in the account's directory",
        "cmd=(env -i)" in fn and '"HOME=$real" "USER=$user" "LOGNAME=$user" "PATH=' in fn
        and '"$sp" "--reuid=$user" "--regid=$group" "${gopts[@]}" -- "$SD_SYS_ROOT_REAL/bin/sd" "-A$acct" "$verb $file $prog")' in fn
-       and 'cd -- "$real" || die' in fn and 'exec "${cmd[@]}"' in fn and "eval" not in fn and "bash -c" not in fn and "sh -c" not in fn)
+       and 'cd -- "$real" || die' in fn and "eval" not in fn and "bash -c" not in fn and "sh -c" not in fn
+       # 3 Dec 26: the one sentence is admitted by a root-written ticket in /run/sd-runin (login's batch.permitted), removed when the program ends
+       and "install -d -o root -g root -m 0755 /run/sd-runin" in fn and "tk=$(mktemp /run/sd-runin/t.XXXXXXXXXX)" in fn
+       and "printf '%s\\n%s\\n' \"$acct\" \"$verb $file $prog\" > \"$tk\"" in fn and 'cmd=("${cmd[0]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:1}")' in fn
+       and '"${cmd[@]}" || rc=$?' in fn and 'rm -f -- "$tk"' in fn and 'exit "$rc"' in fn)
+    lgb = between(s["login"], "\nbatch.permitted:", "*  ONE TOKEN, NO ARGUMENTS")
+    ck("L2 login admits a command-line sentence by ticket only from /run/sd-runin/t.<alnum>, naming this account and exactly this sentence, RUN or DEBUG",
+       "rt.path = env('SD_RUNIN_TICKET')" in lgb and "field(rt.path, '/', 1, 3) = '/run/sd-runin'" in lgb and "rt.name[1, 2] = 't.'" in lgb
+       and "if downcase(rt.l1) = downcase(initial.account) and rt.l2 = batch.command then" in lgb
+       and "if field(rt.l2, ' ', 1) = 'RUN' or field(rt.l2, ' ', 1) = 'DEBUG' then" in lgb and "end else\n            close rt.f" in lgb)
 
     cp = s["cproc"]
     ri = between(cp, "\nint.runin:", "\nri.own.words:")

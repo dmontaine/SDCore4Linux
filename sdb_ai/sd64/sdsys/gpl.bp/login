@@ -783,6 +783,40 @@ show.msg:
 batch.permitted:
    batch.ok = @false
 
+* 3 Dec 26 dm - S.322 (account-work-spec P2): THE ADMINISTRATOR'S run.in run / debug.  The root helper (sd-elevate runin-as) starts this
+*   session as the account's own identity with ONE sentence, RUN or DEBUG <file> <program>, on the command line, and leaves a ticket for
+*   it: a file it wrote as root in /run/sd-runin (a directory only root can write, in /run, which only root can write), named
+*   t.<letters and digits>, holding the account and that sentence.  The sentence is admitted when the ticket names THIS account and
+*   exactly THIS sentence; nothing else about the batch list changes, and nobody but root can make a ticket.  An ordinary user who
+*   could type the same sentence at their own prompt gains nothing from it.
+   rt.path = env('SD_RUNIN_TICKET')
+   if rt.path # '' then
+      rt.name = field(rt.path, '/', 4)
+      rt.ok = (field(rt.path, '/', 1, 3) = '/run/sd-runin' and dcount(rt.path, '/') = 4 and rt.name[1, 2] = 't.' and len(rt.name) > 2)
+      if rt.ok then
+         for rt.i = 3 to len(rt.name)
+            if not(index('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', rt.name[rt.i, 1], 1)) then rt.ok = @false
+         next rt.i
+      end
+      if rt.ok then
+         rt.text = ''
+         openseq rt.path readonly to rt.f then
+            readseq rt.l1 from rt.f else rt.l1 = ''
+            readseq rt.l2 from rt.f else rt.l2 = ''
+            close rt.f
+            if downcase(rt.l1) = downcase(initial.account) and rt.l2 = batch.command then
+               if field(rt.l2, ' ', 1) = 'RUN' or field(rt.l2, ' ', 1) = 'DEBUG' then
+                  batch.ok = @true
+                  audit.reason = 'run.in run as the account'
+                  return
+               end
+            end
+         end else
+            close rt.f
+         end
+      end
+   end
+
 *  ONE TOKEN, NO ARGUMENTS - THE LINE DOING THE SECURITY WORK.  "Must be in
 *  the VOC" is worth nothing alone, since every verb is a VOC item; it is
 *  the absence of arguments that stops a listed name being turned into

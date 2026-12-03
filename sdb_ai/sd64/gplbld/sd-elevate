@@ -1070,7 +1070,7 @@ sdsys_session() {
 #   HOME, USER, LOGNAME and PATH, through setpriv: no shell between.  It inherits the caller's terminal, so its output and the debugger
 #   are SDSYS's screen, and the helper ends when it ends.  Nothing else is passed: the sentence is built here from the checked words.
 runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
-  local acct=$1 path=$2 file=$3 prog=$4 mode=$5 real root rel user group sp t verb suid sdsys_uid_v
+  local acct=$1 path=$2 file=$3 prog=$4 mode=$5 real root rel user group sp t verb suid sdsys_uid_v tk rc
   local -a gopts
   require_name "account" "$acct"
   [[ $acct != sdsys ]] || die "runin-as: sdsys is not run as another account"
@@ -1121,8 +1121,21 @@ runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
   fi
   need_root
   cd -- "$real" || die "could not enter $real: nothing was started"
+  # The ticket: SD's login admits a sentence on the command line only from the account's batch list, so the one sentence this run
+  # gives is written, as root, to /run/sd-runin/t.<random> (the directory root's, 0755; /run is root's): the account on line 1, the
+  # sentence on line 2.  login admits exactly that sentence in exactly that account (SD_RUNIN_TICKET names the file); the ticket is
+  # removed when the program ends, whatever its status.
+  install -d -o root -g root -m 0755 /run/sd-runin || die "could not make /run/sd-runin: nothing was started"
+  [[ -d /run/sd-runin && ! -L /run/sd-runin && $(stat -c %u /run/sd-runin) == 0 ]] || die "/run/sd-runin is not root's own directory: nothing was started"
+  tk=$(mktemp /run/sd-runin/t.XXXXXXXXXX) || die "could not make a ticket in /run/sd-runin: nothing was started"
+  chmod 0644 "$tk"
+  printf '%s\n%s\n' "$acct" "$verb $file $prog" > "$tk"
+  cmd=("${cmd[0]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:1}")
   logger -t sd-elevate "runin-as: $acct $mode $file $prog as $user:$group" 2>/dev/null || true
-  exec "${cmd[@]}"
+  rc=0
+  "${cmd[@]}" || rc=$?
+  rm -f -- "$tk"
+  exit "$rc"
 }
 # END runin_as_functions
 

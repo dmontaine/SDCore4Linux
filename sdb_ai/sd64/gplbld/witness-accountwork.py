@@ -48,6 +48,7 @@ PROGS = {
             "crt 'ZTW WROTE ' : id\n"
             "end\n"),
     "ztlg": "program ztlg\nexecute 'LOGTO sdsys'\ncrt 'ZTLG AFTER WHO=' : @who\nend\n",
+    "ztwho": "program ztwho\ncrt 'ZTWHO=' : @logname : ' ACCOUNT=' : @who\nend\n",
 }
 
 
@@ -131,7 +132,8 @@ def main():
 
     # ------------------------------------------------------------------ T1: SDSYS puts a program into A; compiled there; source and object belong to A
     out = sdsys("T1", ["copy.to.account sdsys bp zt1 zwa", "copy.to.account sdsys bp ztw zwa", "copy.to.account sdsys bp ztlg zwa",
-                       "copy.to.account sdsys bp zt1 zwg", "copy.to.account sdsys bp ztos zwg", "copy.to.account sdsys bp ztos zwb"])
+                       "copy.to.account sdsys bp zt1 zwg", "copy.to.account sdsys bp ztos zwg", "copy.to.account sdsys bp ztos zwb",
+                       "copy.to.account sdsys bp ztwho zwa", "copy.to.account sdsys bp ztwho zwg"])
     row("T1a copy.to.account sdsys bp zt1 zwa: copied and compiled in zwa by run.in", "Copied zt1 from sdsys to zwa" in out and "Compiled zt1 in zwa by run.in" in out, out)
     s_src, s_obj = stat(UROOT + "/zwa/bp/zt1"), stat(UROOT + "/zwa/bp.out/zt1")
     row("T1b zwa's bp/zt1 and bp.out/zt1 belong to zwa:sdu_zwa (B4: %s, %s)" % (s_src, s_obj), s_src.startswith("zwa:sdu_zwa ") and s_obj.startswith("zwa:sdu_zwa "))
@@ -156,7 +158,9 @@ def main():
     row("T3a after LOGTO zwa the session is zwa and runs zt1 there", "ZT1 RAN IN zwa" in out, out)
     row("T3b zwa's three edit gates are off as delivered, and BASIC, a dictionary write and a VOC write are refused (a bp write too)",
         "Compiled 1 program(s) with no errors" not in out.split("LOGTO sdsys")[0] and "ZTW WROTE" not in out, out)
-    row("T3c the administrator's run.in is refused in zwa (the flag is off there)", "Command requires administrator privileges" in out.split("LOGTO sdsys")[0], out)
+    pre3 = out.split("LOGTO sdsys")[0]
+    row("T3c the administrator's run.in is not available in zwa (it is SDSYS's verb, and the flag is off there)",
+        "Command requires administrator privileges" in pre3 or "run.in is not in your VOC" in pre3, out)
     row("T10 RUN ztos in zwa (os-on) after SDSYS's LOGTO: the OS command is refused (P1); zt1 still ran", "ZTOS START" in out and "ZTOS WHO=" not in out, out)
     row("T5a a program's LOGTO sdsys there is refused (14190), and it stays in zwa", "Away from SDSYS, logto is accepted only when typed at the command prompt" in out
         and "ZTLG AFTER WHO=zwa" in out, out)
@@ -173,10 +177,12 @@ def main():
         "ZT1 RAN IN zwa" in out and "ZTW WROTE zt1" in out and "Compiled 1 program(s) with no errors" in out and "ZT1B RAN" in out, out)
 
     # ------------------------------------------------------------------ T6: U (sh off) LOGTOs into group account G (sh on, bp on)
-    out = user("zwu", UROOT + "/zwu", "T6", ["SH whoami", "LOGTO zwg", "SH whoami", "RUN bp zt1", "BASIC bp zt1"])
+    # 3 Dec 26: a group account cannot be given sh-on or os-on (modify.account's 10105, on both Cores: "has no Linux user"), so the spec's
+    #   "G (sh on)" is not reachable as built; raised with Windows.  What T6 measures: zwu, whose own account is bp-off, has zwg's bp-on there.
+    out = user("zwu", UROOT + "/zwu", "T6", ["BASIC bp zt1", "LOGTO zwg", "RUN bp zt1", "BASIC bp zt1"])
     pre, _, post = out.partition("LOGTO zwg")
-    row("T6 zwu (sh off) has zwg's switches after LOGTO: SH works there, zwg's program runs, and it compiles in zwg (bp on)",
-        "zwu" not in pre.split("SH whoami")[-1][:200] and "zwu" in post and "ZT1 RAN IN zwg" in post and "Compiled 1 program(s) with no errors" in post, out)
+    row("T6 zwu (bp off in its own account) has zwg's switches after LOGTO: zwg's program runs, and it compiles in zwg (bp on)",
+        "Compiled 1 program(s) with no errors" not in pre and "ZT1 RAN IN zwg" in post and "Compiled 1 program(s) with no errors" in post, out)
 
     # ------------------------------------------------------------------ T7: the files T1-T2 made, and the group account's
     listing = {p: stat(p) for p in (UROOT + "/zwa/bp/zt1", UROOT + "/zwa/bp.out/zt1", UROOT + "/zwa/bp/ztos", UROOT + "/zwa/bp.out/ztos",
@@ -189,11 +195,12 @@ def main():
         all(s.startswith("zwa:sdu_zwa ") for s in ua) and all(re.match(r"^\S+:sdg_zwg [0-7]?[67][67][0-7]$", s) for s in ga), repr(listing))
 
     # ------------------------------------------------------------------ T9: run.in run as the account's identity
-    out = sdsys("T9", ["run.in zwa run bp ztos", "run.in zwg run bp ztos"])
-    row("T9a run.in zwa run bp ztos: the OS command runs as zwa", "ZTOS WHO=zwa" in out, out)
-    row("T9b run.in zwg run bp ztos: the OS command runs as sdrunin (the group account's identity)", "ZTOS WHO=sdrunin" in out, out)
+    out = sdsys("T9", ["run.in zwa run bp ztos", "run.in zwa run bp ztwho", "run.in zwg run bp ztwho"])
+    row("T9a run.in zwa run bp ztos: the OS command runs, as zwa (zwa is os-on)", "ZTOS WHO=zwa" in out, out)
+    row("T9b run.in zwa run bp ztwho: the program runs as zwa, in zwa", "ZTWHO=zwa ACCOUNT=zwa" in out, out)
+    row("T9c run.in zwg run bp ztwho: the program runs as sdrunin, in zwg (a group account cannot be os-on: 10105)", "ZTWHO=sdrunin ACCOUNT=zwg" in out, out)
     a = audit_since(a0)
-    row("T9c both are audited as run as the account", a.count("as=account") >= 4, a[-800:])
+    row("T9d each is audited as run as the account, with its status", a.count("as=account status=0") >= 3, a[-800:])
 
     print("NOT RUN  T8 sdimport per B5 from SDSYS into a new group account (the AccountMigration rework of sdimport is not built yet)")
     np = sum(1 for n, ok in ROWS if ok)
