@@ -183,13 +183,14 @@ def main():
         "ZT1 RAN IN zwa" in out and "ZTW WROTE zt1" in out and "Compiled 1 program(s) with no errors" in out and "ZT1B RAN" in out, out)
 
     # ------------------------------------------------------------------ T6: U (sh off) LOGTOs into group account G (sh on, os on, bp on)
-    out = user("zwu", UROOT + "/zwu", "T6", ["BASIC bp zt1", "SH echo ZWSH=$(whoami)", "LOGTO zwg", "RUN bp zt1", "BASIC bp zt1", "SH echo ZWSH=$(whoami)",
-                                             "RUN bp ztos"])
+    # 3 Dec 26: SH whoami, not "SH echo ...$(whoami)": the verb refuses a $ for every account (Error 2, the shape rule), which hid the gate on 435
+    out = user("zwu", UROOT + "/zwu", "T6", ["BASIC bp zt1", "SH whoami", "LOGTO zwg", "RUN bp zt1", "BASIC bp zt1", "SH whoami", "RUN bp ztos"])
     pre, _, post = out.partition("LOGTO zwg")
     row("T6a zwu (bp off in its own account) has zwg's switches after LOGTO: zwg's program runs, and it compiles in zwg (bp on)",
         "Compiled 1 program(s) with no errors" not in pre and "ZT1 RAN IN zwg" in post and "Compiled 1 program(s) with no errors" in post, out)
     row("T6b zwu has no shell in its own account and has zwg's in zwg, as zwu; ztos's OS command runs there as zwu (S.325)",
-        "ZWSH=zwu" not in pre and "not permitted to use the operating system shell" in pre and "ZWSH=zwu" in post and "ZTOS WHO=zwu" in post, out)
+        not re.search(r"(?m)^zwu$", pre) and "not permitted to use the operating system shell" in pre
+        and re.search(r"(?m)^zwu$", post) and "not permitted" not in post and "ZTOS WHO=zwu" in post, out)
 
     # ------------------------------------------------------------------ T7: the files T1-T2 made, and the group account's
     listing = {p: stat(p) for p in (UROOT + "/zwa/bp/zt1", UROOT + "/zwa/bp.out/zt1", UROOT + "/zwa/bp/ztos", UROOT + "/zwa/bp.out/ztos",
@@ -238,7 +239,8 @@ def t8(am):
     row("T8d everything imported belongs to the group account: every file in sdg_zwi and group readable, every program and object group writable",
         bad == "" and nw == "" and os.path.isfile(GROOT + "/zwi/bp.out/zt1"), bad + " / " + nw)
     out = user("zwu", UROOT + "/zwu", "T8 member", ["LOGTO zwi", "RUN bp zt1"])
-    row("T8e the member zwu runs an imported program in zwi", "ZT1 RAN IN zwi" in out, out)
+    # the dump is zwa's after T4, so its zt1 is the one T4 rewrote (it prints ZT1B RAN); the first version prints ZT1 RAN IN <account>
+    row("T8e the member zwu runs an imported program in zwi", "ZT1B RAN" in out or "ZT1 RAN IN zwi" in out, out)
 
 
 # ------------------------------------------------------------------ T9: run.in run as the account's identity
