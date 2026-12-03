@@ -194,7 +194,17 @@ def main():
     row("T7 a user account's files are its user's (zwa:sdu_zwa); a group account's are in its group with group read and write",
         all(s.startswith("zwa:sdu_zwa ") for s in ua) and all(re.match(r"^\S+:sdg_zwg [0-7]?[67][67][0-7]$", s) for s in ga), repr(listing))
 
-    # ------------------------------------------------------------------ T9: run.in run as the account's identity
+    t9(a0)
+    print("NOT RUN  T8 sdimport per B5 from SDSYS into a new group account (the AccountMigration rework of sdimport is not built yet)")
+    np = sum(1 for n, ok in ROWS if ok)
+    print("\nwitness-accountwork: %d passed, %d failed (T8 not run)" % (np, len(ROWS) - np))
+    return 0 if np == len(ROWS) else 1
+
+
+# ------------------------------------------------------------------ T9: run.in run as the account's identity
+# --t9 runs these rows alone on an install where a full run has already made the fixture (3 Dec 26: the helper was replaced on the clone by
+#   the committed fix of the same day, and T9 alone was run again; every other row had passed on that install).
+def t9(a0):
     out = sdsys("T9", ["run.in zwa run bp ztos", "run.in zwa run bp ztwho", "run.in zwg run bp ztwho"])
     row("T9a run.in zwa run bp ztos: the OS command runs, as zwa (zwa is os-on)", "ZTOS WHO=zwa" in out, out)
     row("T9b run.in zwa run bp ztwho: the program runs as zwa, in zwa", "ZTWHO=zwa ACCOUNT=zwa" in out, out)
@@ -202,11 +212,16 @@ def main():
     a = audit_since(a0)
     row("T9d each is audited as run as the account, with its status", a.count("as=account status=0") >= 3, a[-800:])
 
-    print("NOT RUN  T8 sdimport per B5 from SDSYS into a new group account (the AccountMigration rework of sdimport is not built yet)")
+
+def main_t9():
+    if not all(os.path.isdir(p) for p in (UROOT + "/zwa", GROOT + "/zwg")):
+        print("CANNOT RUN - --t9 needs the fixture a full run made (zwa, zwg)")
+        return 2
+    t9(audit_count())
     np = sum(1 for n, ok in ROWS if ok)
-    print("\nwitness-accountwork: %d passed, %d failed (T8 not run)" % (np, len(ROWS) - np))
+    print("\nwitness-accountwork --t9: %d passed, %d failed" % (np, len(ROWS) - np))
     return 0 if np == len(ROWS) else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main_t9() if "--t9" in sys.argv else main())

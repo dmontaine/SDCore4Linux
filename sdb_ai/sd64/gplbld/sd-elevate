@@ -1130,7 +1130,7 @@ runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
   tk=$(mktemp /run/sd-runin/t.XXXXXXXXXX) || die "could not make a ticket in /run/sd-runin: nothing was started"
   chmod 0644 "$tk"
   printf '%s\n%s\n' "$acct" "$verb $file $prog" > "$tk"
-  cmd=("${cmd[0]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:1}")
+  cmd=("${cmd[0]}" "${cmd[1]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:2}")   # after "env -i": env's own option first (3 Dec 26: put before it, env ran "-i")
   logger -t sd-elevate "runin-as: $acct $mode $file $prog as $user:$group" 2>/dev/null || true
   rc=0
   "${cmd[@]}" || rc=$?

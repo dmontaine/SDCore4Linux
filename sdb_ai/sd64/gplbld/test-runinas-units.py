@@ -98,7 +98,7 @@ def checks(s, run_dry=True):
        and 'cd -- "$real" || die' in fn and "eval" not in fn and "bash -c" not in fn and "sh -c" not in fn
        # 3 Dec 26: the one sentence is admitted by a root-written ticket in /run/sd-runin (login's batch.permitted), removed when the program ends
        and "install -d -o root -g root -m 0755 /run/sd-runin" in fn and "tk=$(mktemp /run/sd-runin/t.XXXXXXXXXX)" in fn
-       and "printf '%s\\n%s\\n' \"$acct\" \"$verb $file $prog\" > \"$tk\"" in fn and 'cmd=("${cmd[0]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:1}")' in fn
+       and "printf '%s\\n%s\\n' \"$acct\" \"$verb $file $prog\" > \"$tk\"" in fn and 'cmd=("${cmd[0]}" "${cmd[1]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:2}")' in fn and fn.find('cmd=(env -i)') >= 0
        and '"${cmd[@]}" || rc=$?' in fn and 'rm -f -- "$tk"' in fn and 'exit "$rc"' in fn)
     lgb = between(s["login"], "\nbatch.permitted:", "*  ONE TOKEN, NO ARGUMENTS")
     ck("L2 login admits a command-line sentence by ticket only from /run/sd-runin/t.<alnum>, naming this account and exactly this sentence, RUN or DEBUG",
