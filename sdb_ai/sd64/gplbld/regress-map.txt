@@ -326,6 +326,7 @@ sdsys/gpl.bp/acc_copy        : tool-entries
 sdsys/gpl.bp/copytoaccount   : tool-entries pack-examples
 sdsys/voc_template/copy.to.account : tool-entries pack-examples
 sdsys/messages/1419[089]     : runin
+sdsys/messages/14200         : runin
 sdsys/messages/1419[1-7]     : tool-entries
 sdsys/newvoc/receive         : sftp
 sdsys/newvoc/send            : sftp

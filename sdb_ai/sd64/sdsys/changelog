@@ -14,9 +14,12 @@ After LC2.0-0 - in progress
                            The whole purpose of being able to logto another user is to be able to test programs as
                            that user.  Same with group accounts".  A program that needs OS.EXECUTE can now be tested by
                            the administrator exactly as its users run it.  SD Core for Windows does the same.
+                           The file and program names given to run.in's basic, catalog, debug, run and compile.dict may
+                           now be in any case (MAINPROG as well as mainprog): each must exist in the account, and is
+                           looked up as typed, then in lower case, then in upper case.
              Does NOT    - Give the program anything of the administrator's: it has the account's rights only.  It
-                           does not run in a suspended account (the account's own sign-on refuses it).  run.in's other
-                           commands (basic, catalog, decatalog, delete.catalog, compile.dict) are unchanged.
+                           does not run in a suspended account (the account's own sign-on refuses it).  A name with a
+                           space, a quote or a control character is still refused.
 
 2 Dec 26  WHAT SDSYS MAKES INSIDE AN ACCOUNT BELONGS TO THAT ACCOUNT.
 
@@ -58,7 +61,9 @@ After LC2.0-0 - in progress
                            there, and SH and OS.EXECUTE stay off whatever the account allows; LOGTO SDSYS, typed at
                            the command prompt, brings them back.  A LOGTO made by a program or a paragraph in such a
                            session is refused (message 14190).  A phantom started there runs in that account, not as
-                           the administrator.  The same holds over the API (SDLogto).  load.examples, remove.examples
+                           the administrator; every phantom now starts in the account its parent was in (a group
+                           member's phantom runs in the group), if its user may enter that account.  The same
+                           holds over the API (SDLogto).  load.examples, remove.examples
                            and load.help no longer LOGTO into an account: they reach it from SDSYS.
              Why         - the owner (2 Dec 2026): after LOGTO "the session is exactly the entered account", the same
                            on SD Core for Linux and SD Core for Windows.  LOGTO is for looking at an account as its

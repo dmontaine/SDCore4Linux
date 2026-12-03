@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.319: every phantom (not only the sdsys user's) enters the account its parent stood in, under LOGTO's group test (Windows a5aca2fe).
+* 03 Dec 26 dm S.322 (account-work-spec P2): run.in run's root-written ticket admits its one sentence on the command line (batch.permitted).
 * 03 Dec 26 dm S.322 (account-work-spec P3): sd -A<group account> as sdrunin enters when the process holds the account's group (the root helper's runin-as).
 * 02 Dec 26 dm S.319 (account-work-spec B1, P1): a phantom of the sdsys OS user without the flag stays in the account it was started in; the edit
 *              gates are loaded here and again by every LOGTO (the entered account decides, owner 2 Dec), no longer at sign-on only.
@@ -412,6 +414,26 @@ deffun is_grp_member(user,group) calling '!is_grp_member'
 * 20240330 mab we no longer support forced accounts from $LOGINS
 *   forced.account = lgn.rec<LGN$FORCE.ACCOUNT>
    initial.account = ''
+* 3 Dec 26 dm - S.319: a phantom without the administrator flag finds the registered account whose directory it was started in (see the case below)
+   ph.acc = '' ; ph.rec = ''
+   if is.phantom and not(kernel(K$ADMINISTRATOR,-1)) then
+      ph.path = ospath('', OS$CWD)
+      select acc.f to 12
+      loop
+         readnext ph.id from 12 else exit
+         read ph.r from acc.f, ph.id then
+            if parse.pathname.tokens(ph.r<ACC$PATH>) = ph.path then
+               ph.acc = ph.id ; ph.rec = ph.r
+               exit
+            end
+         end
+      repeat
+      clearselect 12
+      if ph.acc = 'sdsys' then
+         ph.acc = ''
+         ph.rec = ''
+      end
+   end
    begin case
       
       case kernel(K$FORCED.ACCOUNT,0) # ''   ;* account specified on command line with "sd -Aname"
@@ -454,25 +476,22 @@ deffun is_grp_member(user,group) calling '!is_grp_member'
 
          
 
-* 2 Dec 26 dm - S.319 (account-work-spec P1): A PHANTOM OF THE sdsys OS USER WITHOUT THE ADMINISTRATOR FLAG was started outside SDSYS, by
-*   the administrator's session after a LOGTO (CPROC's entry block gives it no flag).  It stays in the account it was started in - the
-*   registered account whose directory it is in - as the session that started it was.  None found ends it.  The suspension test after
-*   the case applies; the switches below are that account's, and the kernel keeps SH and OS.EXECUTE off for it.
-      case is.phantom and downcase(@logname) = 'sdsys' and not(kernel(K$ADMINISTRATOR,-1))
-         acc.path = ospath('', OS$CWD)
-         select acc.f to 12
-         loop
-            readnext acc.id from 12 else exit
-            read acc.rec from acc.f, acc.id then
-               if parse.pathname.tokens(acc.rec<ACC$PATH>) = acc.path then
-                  initial.account = acc.id
-                  exit
-               end
-            end
-         repeat
-         clearselect 12
-         if initial.account = '' or initial.account = 'sdsys' then
+* 2-3 Dec 26 dm - S.319 (account-work-spec P1; the phantom rule agreed with SD Core for Windows, its a5aca2fe and T2010): A PHANTOM ENTERS THE
+*   ACCOUNT ITS PARENT STOOD IN - the registered account whose directory it was started in (a phantom keeps its parent's directory) - not
+*   its user's own: so a group member's phantom runs in the group with the group's switches (the owner's group rule).  It enters under
+*   LOGTO's test: the user is in the account's group, or it is the sdsys OS user's (it came from SDSYS: CPROC gave it no flag outside SDSYS,
+*   and the kernel keeps SH and OS.EXECUTE off for it).  The suspension test after the case applies.  A phantom whose directory is no
+*   registered account goes to its user's own account as before; one of the sdsys user's there is ended.
+      case ph.acc # '' or (is.phantom and downcase(@logname) = 'sdsys' and not(kernel(K$ADMINISTRATOR,-1)))
+         if ph.acc = '' then
             audit.reason = 'phantom outside a registered account'
+            goto terminate.connection
+         end
+         initial.account = ph.acc
+         acc.rec = ph.rec
+         if downcase(@logname) # 'sdsys' and not(is_grp_member(lgn.id, acc.rec<ACC$GROUP>)) then
+            display sysmsg(10003) ;* User not allowed in requested account
+            audit.reason = 'phantom: not a member of the account group'
             goto terminate.connection
          end
 

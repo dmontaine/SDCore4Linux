@@ -1074,8 +1074,9 @@ runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
   local -a gopts
   require_name "account" "$acct"
   [[ $acct != sdsys ]] || die "runin-as: sdsys is not run as another account"
-  [[ $file =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
-  [[ $prog =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
+  # 3 Dec 26: record ids, in any case (run.in resolved them in the account): a letter or digit first, then letters, digits and . _ - $ % # & + = , only
+  [[ $file =~ ^[A-Za-z0-9][A-Za-z0-9._$%#\&+=,-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
+  [[ $prog =~ ^[A-Za-z0-9][A-Za-z0-9._$%#\&+=,-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
   case $mode in
     run)   verb=RUN ;;
     debug) verb=DEBUG ;;

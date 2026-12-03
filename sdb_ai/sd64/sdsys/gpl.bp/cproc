@@ -3473,6 +3473,7 @@ int.runin:
 
    ri.kwords = 'local global pcode no.query no.catalog noxref no.xref xref relative all changed debugging listing'
    call @parser(PARSER$GET.REST, token.type, ri.rest, keyword)
+   ri.raw = trim(ri.rest)            ;* 3 Dec 26, S.322: the names keep the case they were typed in (ri.id.word, ri.resolve.names)
    ri.rest = downcase(trim(ri.rest))
    ri.nwords = dcount(ri.rest, ' ')
    if ri.rest = '' or ri.nwords < 3 or ri.nwords > 8 then
@@ -3525,7 +3526,15 @@ int.runin:
                if ri.bad = '' then ri.bad = ri.word ; ri.bad.opt = 1
             end
          end else
-            gosub ri.plain.word
+* 3 Dec 26 dm - S.322 (agreed with SD Core for Windows, its T2010; the AccountMigration rework found it: QM programs are mostly upper case).  The
+*   account keeps the plain-word rule; the FILE and PROGRAM (or item) names of a two-name command are record ids, kept in the case typed and
+*   resolved in the account below (ri.resolve.names): no space, mark, control character or quote, and not one of SD's keywords.
+            if ri.w > 2 and ri.n.names = 2 then
+               ri.word = field(ri.raw, ' ', ri.w)
+               gosub ri.id.word
+            end else
+               gosub ri.plain.word
+            end
             if not(ri.ok) and ri.bad = '' then ri.bad = ri.word ; ri.bad.opt = 0
          end
          if ri.w > 1 then ri.sentence := ' ' : ri.word
@@ -3567,6 +3576,18 @@ int.runin:
       return
    end
    acc.rec = parse.pathname.tokens(acc.record<ACC$PATH>)
+
+* 3 Dec 26 dm - S.322: the two names, as ids that exist in the account (the VOC entry of the file, then the record), exactly as typed, then lower
+*   case, then upper case, as SET.FILE looks a name up; the id found is the one used from here on, in ri.rest and in ri.sentence.
+   if ri.n.names >= 2 then
+      gosub ri.resolve.names
+      if ri.why # '' then
+         display ri.why
+         void kernel(K$AUDIT, 'run.in refused account=' : ri.acct : ' reason=a name that is not in the account')
+         unwinding = 2
+         return
+      end
+   end
 
 * 18 Nov 26 dm - S.62 (P-6632): a trigger on the account's VOC is refused before anything reads that VOC (ri.own.words reads it, and the flag is still on)
    gosub ri.voc.trigger
@@ -3720,6 +3741,63 @@ ri.give.output:
       call !acc_own(ri.acct, ri.own, ri.n.own, ri.own.err)
       if ri.own.err # '' then void kernel(K$AUDIT, 'run.in owner account=' : ri.acct : ' reason=' : ri.own.err[1, 80])
    end
+   return
+
+* A record id as run.in takes it for a file or a program (3 Dec 26, S.322): 1 to 64 characters, none a space, a mark, a control character or a quote of
+*   any kind (the sentence is built from it), a letter or digit first, and not one of SD's keywords in any case.  In: ri.word.  Out: ri.ok.
+ri.id.word:
+   ri.ok = (ri.word # '' and len(ri.word) <= 64)
+   if ri.ok then ri.ok = (index('abcdefghijklmnopqrstuvwxyz0123456789', downcase(ri.word[1, 1]), 1) > 0)
+   if ri.ok then
+      for ri.i = 1 to len(ri.word)
+         ri.c = seq(ri.word[ri.i, 1])
+         if ri.c < 33 or ri.c = 127 or ri.c >= 248 or ri.c = 34 or ri.c = 39 or ri.c = 96 or ri.c = 92 then ri.ok = @false
+      next ri.i
+   end
+   if ri.ok then
+      if index(' ' : ri.kwords : ' ', ' ' : downcase(ri.word) : ' ', 1) then ri.ok = @false
+   end
+   return
+
+* The two names resolved in the account by its register path (acc.rec).  In: ri.rest / ri.sentence (field 3 and 4 of ri.rest are the names).  Out: ri.why ('' or
+*   the refusal, shown by the caller); on success the names in ri.rest and ri.sentence are the ids found.  The file is a VOC entry (an F pointer); the second name is a
+*   record of its data part, or, for compile.dict, of its dictionary.
+ri.resolve.names:
+   ri.why = ''
+   ri.n1 = field(ri.raw, ' ', 3) ; ri.n2 = field(ri.raw, ' ', 4)
+   openpath acc.rec : @ds : 'voc' to ri.rv.f else
+      ri.why = sysmsg(11176, ri.n1[1, 40], ri.acct)   ;* %1 is not a file in account %2
+      return
+   end
+   ri.f1 = '' ; ri.vr = ''
+   for each ri.try in ri.n1 : @fm : downcase(ri.n1) : @fm : upcase(ri.n1)
+      if ri.f1 = '' then
+         read ri.vr from ri.rv.f, ri.try then ri.f1 = ri.try
+      end
+   next ri.try
+   close ri.rv.f
+   if ri.f1 = '' or upcase(ri.vr[1, 1]) # 'F' then
+      ri.why = sysmsg(11176, ri.n1[1, 40], ri.acct)
+      return
+   end
+   ri.dp = (if ri.cmd = 'compile.dict' then ri.vr<3> else ri.vr<2>)
+   if ri.dp[1, 1] = '@' then ri.dp = parse.pathname.tokens(ri.dp)
+   if ri.dp[1, 1] # @ds then ri.dp = acc.rec : @ds : ri.dp
+   ri.f2 = ''
+   openpath ri.dp to ri.rd.f then
+      for each ri.try in ri.n2 : @fm : downcase(ri.n2) : @fm : upcase(ri.n2)
+         if ri.f2 = '' then
+            readv ri.x from ri.rd.f, ri.try, 0 then ri.f2 = ri.try
+         end
+      next ri.try
+      close ri.rd.f
+   end
+   if ri.f2 = '' then
+      ri.why = sysmsg(14200, ri.n2[1, 40], ri.n1[1, 40], ri.acct)   ;* run.in: %1 is not in %2 in account %3; nothing was run
+      return
+   end
+   ri.rest = field(ri.rest, ' ', 1, 2) : ' ' : ri.f1 : ' ' : ri.f2 : (if dcount(ri.rest, ' ') > 4 then ' ' : field(ri.rest, ' ', 5, 99) else '')
+   ri.sentence = field(ri.sentence, ' ', 1) : ' ' : ri.f1 : ' ' : ri.f2 : (if dcount(ri.sentence, ' ') > 3 then ' ' : field(ri.sentence, ' ', 4, 99) else '')
    return
 
 * 11 Nov 26 dm - S.213.  SD's own words: the command word (the first of ri.sentence) and the option words (those after the names) against the shipped VOC.  The answer is

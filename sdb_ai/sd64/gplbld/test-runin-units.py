@@ -160,7 +160,10 @@ def checks(src, voc_text, newvoc_names, extra=None):
     assigns = [s for n, s in run if re.match(r"new\.sentence\s*=", s)]
     ck("R9 the only sentence the verb runs is the one built from checked words (new.sentence = ri.sentence, once)", assigns == ["new.sentence = ri.sentence"], "%s" % assigns)
     sent = re.findall(r"(ri\.sentence\s*:?=[^\n]*)", "\n".join(s for n, s in run))
-    ck("R10 ri.sentence starts as the command word and grows only by checked words", sent == ["ri.sentence = ri.cmd", "ri.sentence := ' ' : ri.word", "ri.sentence := ' no.catalog'"], "%s" % sent)
+    # 3 Dec 26 (S.322, agreed with Windows T2010): the two names are then put back as the ids found in the account (ri.resolve.names), words already checked
+    ck("R10 ri.sentence starts as the command word and grows only by checked words; the names are replaced only by the ids the account holds",
+       sent == ["ri.sentence = ri.cmd", "ri.sentence := ' ' : ri.word", "ri.sentence := ' no.catalog'",
+                "ri.sentence = field(ri.sentence, ' ', 1) : ' ' : ri.f1 : ' ' : ri.f2 : (if dcount(ri.sentence, ' ') > 3 then ' ' : field(ri.sentence, ' ', 4, 99) else '')"], "%s" % sent)
     ck("R11 the verb never executes text (no execute, no ri.rest as a sentence, one proc.sentence)",
        not any(re.match(r"execute\b", s) for n, s in run) and count(run, "gosub proc.sentence") == 1 and not any("sentence" in s and "ri.rest" in s for n, s in run if re.match(r"new\.sentence", s)))
     ck("R12 the account's LOGIN and ON.LOGTO are NOT run, and no group test stands in for the administrator test",
