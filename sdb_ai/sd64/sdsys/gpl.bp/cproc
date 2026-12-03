@@ -382,6 +382,7 @@ $endif
 
    logto.reset = @false      ;* 0555
    logto.reset.all = @false  ;* 16 Oct 26, Fixes item 30: LOGTO name RESET ALL
+   logto.visited = ''        ;* 3 Dec 26, S.321: the user accounts a session admitted to SDSYS has LOGTO'd into, handed over on its way back
 
 restart.cproc:
    * Save the Proc common variables
@@ -3269,6 +3270,18 @@ int.logto:
 
    void kernel(K$AUDIT, 'logto account=' : new.account)  ;* 11 Sep 26 - PORT_ADOPTION 13; lower case 07 Oct 26 PAL-24
 
+* 3 Dec 26 dm - S.321 (account-work-spec B4; SD Core for Windows' extra named point, its 294947b4): WHAT SDSYS MADE WHILE IT WAS IN AN ACCOUNT IS
+*   HANDED OVER ON THE WAY BACK.  A session admitted to SDSYS remembers the accounts it LOGTOs into (logto.visited); when LOGTO SDSYS has put the
+*   flag back, logto.hand.over gives each USER account whatever under its directory (two levels down) the sdsys user still owns.  A group
+*   account needs nothing: its files keep sdsys as owner by the rule, and the setgid directory and umask 002 gave them its group with write.
+   if logto.marked then
+      if into.sdsys then
+         gosub logto.hand.over
+      end else
+         locate new.account in logto.visited<1> setting lv.p else logto.visited<-1> = new.account
+      end
+   end
+
    gosub find.private.catalogue
 
    if logto.reset then
@@ -3350,6 +3363,32 @@ load.account.switches:
 *   write.  Fail closed.  new.account cannot tell the two cases apart (it is reassigned from the path above); the record's path field can.
    void kernel(K$SHARED.READ,  (acc.record<ACC$PATH> # '') and (upcase(trim(acc.record<ACC$SHARED.READ>)) # 'NO'))
    void kernel(K$SHARED.WRITE, (acc.record<ACC$PATH> # '') and (upcase(trim(acc.record<ACC$SHARED.WRITE>)) = 'YES'))
+   return
+
+* LOGTO.HAND.OVER  -  on LOGTO SDSYS, the user accounts this session visited get back what the sdsys user made in them  (3 Dec 26 dm, S.321; see int.logto)
+*   find, two levels below the account's directory, -user sdsys (the flag is on again, so the OS gate passes); !acc_own gives each path to the
+*   account's own user through the root helper.  Audited once per account that had any.
+logto.hand.over:
+   openpath @sdsys:@ds:'accounts' to lv.f then
+      for lv.i = 1 to dcount(logto.visited, @fm)
+         lv.acct = logto.visited<lv.i>
+         read lv.rec from lv.f, lv.acct else lv.rec = ''
+         if lv.rec<ACC$GROUP>[1, 4] # 'sdu_' then continue
+         lv.dir = parse.pathname.tokens(lv.rec<ACC$PATH>)
+         if lv.dir = '' or index(lv.dir, "'", 1) then continue
+         os.execute "find '" : lv.dir : "' -mindepth 1 -maxdepth 2 -user sdsys -print 2>/dev/null" capturing lv.out
+         lv.paths = ''
+         for lv.j = 1 to dcount(lv.out, @fm)
+            if lv.out<lv.j> # '' then lv.paths<-1> = lv.out<lv.j>
+         next lv.j
+         if lv.paths # '' then
+            call !acc_own(lv.acct, lv.paths, lv.n, lv.err)
+            void kernel(K$AUDIT, 'logto hand.over account=' : lv.acct : ' files=' : lv.n : (if lv.err # '' then ' reason=' : lv.err[1, 80] else ''))
+         end
+      next lv.i
+      close lv.f
+   end
+   logto.visited = ''
    return
 
 * LOAD.EDIT.GATES  -  the three edit gates, from the register record in acc.record  (2 Dec 26 dm, S.319; account-work-spec B1)

@@ -28733,14 +28733,14 @@
 "part": "reference/tcl-verbs.md",
 "since": "-",
 "tier": "reference",
-"words": 36
+"words": 43
 },
 "tcl:run.in": {
 "kind": "tcl.verb",
 "part": "reference/tcl-verbs.md",
 "since": "LC2.0-0",
 "tier": "reference",
-"words": 149
+"words": 180
 },
 "tcl:said": {
 "kind": "tcl.keyword",

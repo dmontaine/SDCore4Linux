@@ -659,7 +659,7 @@ Account word `net-off`
 
 - typed by the administrator (SDSYS) only: `modify.account <account> net-off`
 - turns the `net-` gate OFF for the account
-- docs: `Administrator/markdown/01-accounts-and-security-3-edit-switches.md` line 178
+- docs: `Administrator/markdown/01-accounts-and-security-3-edit-switches.md` line 179
 
 ### sys:word:net-on
 > kind=sys.word tier=reference since=- src=sdsys/gpl.bp/modifya:662#ffefe965 src2=sdsys/gpl.bp/createa:284#b989bd5a src3=sdsys/gpl.bp/createa:180#8ddf95b9

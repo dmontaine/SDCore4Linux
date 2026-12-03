@@ -25,8 +25,9 @@ After LC2.0-0 - in progress
                            group account, the owner stays sdsys and the account's group can read and write it.  This
                            is done for a program the master files page (tool.entries) edits, makes or changes with G,
                            for a record copied with T or copy.to.account, for what run.in's basic and catalog make
-                           (the compiled program and the private catalogue entry), and for the example programs and
-                           files load.examples makes in an account it is given.
+                           (the compiled program and the private catalogue entry), for the example programs and
+                           files load.examples makes in an account it is given, and, when SDSYS comes back with
+                           LOGTO SDSYS, for what it made in a user account it had entered with LOGTO.
              Why         - the owner (2 Dec 2026): "I can't imagine that sdsys would own files that are created by a
                            different account in their own directory."  The account's users must be able to read,
                            change (as its gates allow), compile and run what the administrator put there.  SD Core for

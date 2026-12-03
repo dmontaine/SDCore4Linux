@@ -100,7 +100,7 @@ def checks(src, voc_text, newvoc_names, extra=None):
     run = section(lines, "int.runin:", "ri.plain.word:")
     plain = section(lines, "ri.plain.word:", "revert.account:")      # comments are dropped, so the banner between the two labels is not in the way
     rev = section(lines, "revert.account:", "int.if:")
-    lsw = section(lines, "load.account.switches:", "load.edit.gates:")   # 2 Dec 26 (S.319): LOGTO's edit gates follow it, in their own routine
+    lsw = section(lines, "load.account.switches:", "logto.hand.over:")   # 2-3 Dec 26 (S.319, S.321): LOGTO's hand-over and edit gates follow it, in routines of their own
     logto = section(lines, "int.logto:", "load.account.switches:")
     a_n = next((n for n, s in lines if s == "abort.code = n"), None)
     b_n = next((n for n, s in lines if n and a_n and n > a_n and s == "begin case"), None)
@@ -364,7 +364,7 @@ def checks(src, voc_text, newvoc_names, extra=None):
     ck("R52 LOGTO SDSYS: refused (10002, audited, return) for every session that was not admitted to SDSYS - the test is the mark K$OS.SDSYS.USER and nothing else (S.319) - "
        "and taken by the administrator's, which then enters the system directory itself (acc.rec = @sdsys after the register is read, before the directory change), never a path the register holds",
        None not in (lg_sys, sy_if, sy_msg, sy_aud, sy_ret, sy_reg, sy_set, sy_path, sy_name, sy_cd) and lg_sys < sy_if < sy_msg < sy_aud < sy_ret < sy_reg < sy_set < sy_path < sy_cd
-       and sy_name < sy_cd and count(logto, "into.sdsys") == 4 and count(logto, "void kernel(K$ADMINISTRATOR, into.sdsys and logto.marked)") == 1,
+       and sy_name < sy_cd and count(logto, "into.sdsys") == 5 and count(logto, "if into.sdsys then\ngosub logto.hand.over") + count(logto, "if into.sdsys then") >= 2 and count(logto, "void kernel(K$ADMINISTRATOR, into.sdsys and logto.marked)") == 1,
        "set %s if %s msg %s audit %s return %s register %s path-if %s path %s name %s cd %s" % (lg_sys, sy_if, sy_msg, sy_aud, sy_ret, sy_reg, sy_set, sy_path, sy_name, sy_cd))
     if extra is not None and "_voc_ref" in extra:
         vsrc = extra["_voc_ref"]
