@@ -3,7 +3,7 @@
 # sandbox-tool-entries.py - the master files page (S.96 M1a-M2): TOOL.ENTRIES, the VOC entries, dictionary items and programs of every account by pointer, read only until E10 (E and N edit
 # the record in its own account).  A private SD, no install, no sudo.
 #
-#   SDBOX_KEYSET=n python3 /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/sandbox-tool-entries.py <dir> [--build] [--only=read,edit,delete,programs,debug,global] [--mutant=NAME]
+#   SDBOX_KEYSET=n python3 /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/sandbox-tool-entries.py <dir> [--build] [--only=read,edit,delete,programs,debug,global,copy] [--mutant=NAME]
 #
 # --only (the owner's rule of 3 Nov 26: anything over five minutes has a section selector): `read` is E0-E9 (one chain on one page), `edit` is E10 (a page of its own; it changes the
 # fixture accounts' files, so it runs after `read` when both run), `delete` is E11 (a page of its own, its own records, after `edit`).  The build and the fixtures always run.  A mutant runs only its own group.
@@ -54,6 +54,9 @@
 #        programs replaced in the source and compiled again in each account by run.in (objects newer), a read-only source failed with no undo record, U compiling again; the audit lines.
 #        Field 1 (the type; the owner, 3 Nov 26): refused on three records before any box, the disk unchanged; on one record the box warns "X" -> "PA", Run changes it, U puts it back.
 #        Mutants: global-no-rule, global-stops, undo-no-digest, undo-after-write, field1-any-count.
+#   E15  (S.328, 3 Dec 26; --only=copy) copy.to.account (!acc_copy, the page's T shares it) with upper-case names, as run.in takes them since S.322: a program ZC1, the file typed BP,
+#        a file the VOCs name QBP.BP typed in lower case - each copied from ze2 and compiled in ze1 by run.in (the disk and the audit are the oracles); ZC!1 still refused.
+#        Mutant: copy-id-plain.
 # NOT HELD: SDSYS in the group (a sandbox has no sdsys user: the column can only say no or n/a here), the help text itself (sandbox-docs.py).
 #
 # START-HISTORY:
@@ -61,6 +64,7 @@
 #               account's edit gates, so the fixture steps that compile or make files in an account (zpother, the zecust2 dictionary, the reader zzerd, zgp2 in ze2,
 #               whose gates are all off) run through in_account(): the gates opened in the register record for that one session, the record put back exactly after.
 #               The read-only oracles (COUNT VOC, COUNT DICT, the reader zzerd run by snap) need no gate and are unchanged.
+# 3 Dec 26 dm   S.328 (found by SD Core for Windows' T2): E15, copy.to.account with upper-case names; --only=copy; acc_copy copied and compiled by setup_page.
 # END-HISTORY
 import importlib.util
 import os
@@ -144,7 +148,12 @@ MUTANTS = {
                          "   gun += 1\n   write ea : @fm : gkw : @fm : (if efl = '' then 'voc' else efl) : @fm : eid : @fm : digest(gnew, 0, 'MD5') : @fm : grec on uf, gun on error\n"
                          "      gun -= 1\n   end\n", ["E14"], "E14"),
 }
-MUTANT_PROG = {"ide-compiles-here": "ide", "ide-debug-here": "ide"}          # the program a mutant changes, when it is not the page; setup_page copies both from the tree first, so a mutant does not outlive its run
+MUTANTS.update({
+    # S.328: the program held to run.in's old plain-word rule (lower case only).  No mutant for the VOC lookup: the VOC, like every hashed file
+    # here, is case-insensitive (DHF_NOCASE), so a lower-case-only lookup still finds QBP.BP (measured: such a mutant survived, 3 Dec 26)
+    "copy-id-plain": ("         if wok then w = id ; gosub recid\n", "         if wok then w = id ; gosub plain\n", ["E15"], "E15"),
+})
+MUTANT_PROG = {"ide-compiles-here": "ide", "ide-debug-here": "ide", "copy-id-plain": "acc_copy"}          # the program a mutant changes, when it is not the page; setup_page copies both from the tree first, so a mutant does not outlive its run
 KEY_F5, KEY_F7, KEY_F8, KEY_F9 = "\x1b[[E", "\x1b[18~", "\x1b[19~", "\x1b[20~"     # the console's codes (the sandbox's terminal is linux, as sh.KEYS)
 KEY_SF9 = "\x1b[20;2~"            # Shift-F9, the IDE's compile and catalogue since S.179 (8 Nov 26; F9 is run); xterm's form - a real console sends none, its Build menu has it
 
@@ -226,7 +235,7 @@ def count_voc(acct):
 
 def setup_page():
     import shutil
-    for prog in ("tool_entries", "ide"):              # M4: the IDE's half too, so a reused sandbox runs the tree's and an IDE mutant does not outlive its run
+    for prog in ("tool_entries", "ide", "acc_copy"):  # M4: the IDE's half too, so a reused sandbox runs the tree's and an IDE mutant does not outlive its run; S.328: acc_copy, for E15's mutants
         shutil.copyfile(os.path.join(TREE, "sdsys", "gpl.bp", prog), os.path.join(sh.SYS, "gpl.bp", prog))
         out = g.adm(["BASIC gpl.bp %s" % prog], internal=True)
         if not has(out, r"^Compiled 1 program\(s\) with no errors"):
@@ -1702,8 +1711,45 @@ def section_e7(p, a0):
     h.end()
 
 
-GROUPS = ("read", "edit", "delete", "programs", "debug", "global")       # --only=read: E0-E9 (one chain on one page); edit: E10; delete: E11; programs: E12; debug: E13; global: E14 (each a page of its own)
-LAST_GROUP = {"E10": "edit", "E11": "delete", "E12": "programs", "E13": "debug", "E14": "global"}       # a mutant runs the group of its last section; any other last section is in read
+def section_e15():
+    """S.328: copy.to.account (!acc_copy, which the page's T shares) takes the file and the program as record ids in either case, as run.in does since S.322; the file is
+    found in either case because the VOC is case-insensitive.  The disk and the audit trail are the oracles."""
+    import shutil
+    say("\n--- E15: copy.to.account with upper-case names (S.328)")
+    for acct in ("ze1", "ze2"):
+        for d in os.listdir(apath(acct)):            # QBP.BP and its .out file, in whatever case the compiler named it
+            p_ = os.path.join(apath(acct), d)
+            if d.lower() in ("qbp.bp", "qbp.bp.out") and os.path.isdir(p_) and not os.path.islink(p_):
+                shutil.rmtree(p_)
+        os.makedirs(os.path.join(apath(acct), "QBP.BP"))
+    for pid in ("ZC1", "ZC2", "ZC3"):
+        for d in ("bp", "bp.out"):
+            p_ = os.path.join(apath("ze1"), d, pid)
+            if os.path.lexists(p_):
+                os.remove(p_)
+    for d, pid in (("bp", "ZC1"), ("bp", "ZC2"), ("QBP.BP", "ZC3")):
+        g.put(os.path.join(apath("ze2"), d, pid), "program %s\n   crt '%s RAN'\nend\n" % (pid.lower(), pid))
+    voc_write("zzcvoc", [("ze1", "QBP.BP", ["F", "QBP.BP"]), ("ze2", "QBP.BP", ["F", "QBP.BP"])])      # a file named in upper case in its VOC, as a QM account names it
+    a0 = audit_off()
+    out = g.adm(["copy.to.account ze2 bp ZC1 ze1", "copy.to.account ze2 BP ZC2 ze1", "copy.to.account ze2 qbp.bp ZC3 ze1", "copy.to.account ze2 bp ZC!1 ze1"])
+    T = "\n".join(out)
+    new = audit_new(a0)
+    def built(d, pid):            # the source as copied, and the object in the .out file the compiler made beside it (its name's case is the compiler's: any case)
+        outs = [e for e in os.listdir(apath("ze1")) if e.lower() == (d + ".out").lower()]
+        return os.path.isfile(os.path.join(apath("ze1"), d, pid)) and any(os.path.exists(os.path.join(apath("ze1"), o, pid)) for o in outs)
+    arow("E15a", "copy.to.account ze2 bp ZC1 ze1: an upper-case program is copied and compiled in ze1 by run.in (ze1's bp/ZC1 and bp.out/ZC1 on the disk; the audit's written line)",
+         "Copied ZC1 from ze2 to ze1" in T and "Compiled ZC1 in ze1 by run.in" in T and built("bp", "ZC1")
+         and "master copy account=ze2 to=ze1 file=bp id=ZC1 result=written" in new, T[-900:] + new[-400:])
+    arow("E15b", "copy.to.account ze2 BP ZC2 ze1: the file typed in upper case is found (bp) and the program copied and compiled",
+         "Copied ZC2 from ze2 to ze1" in T and "Compiled ZC2 in ze1 by run.in" in T and built("bp", "ZC2"), T[-900:])
+    arow("E15c", "copy.to.account ze2 qbp.bp ZC3 ze1: a file the VOCs name QBP.BP is found from the name typed in lower case, in both accounts, and compiled there",
+         "Copied ZC3 from ze2 to ze1" in T and "Compiled ZC3 in ze1 by run.in" in T and built("QBP.BP", "ZC3"), T[-900:])
+    arow("E15d", "copy.to.account ze2 bp ZC!1 ze1: a character outside the record-id set is still refused, before anything is read, with the refused line in the audit",
+         "Nothing was copied: a name with a character run.in is not given: ZC!1" in T and "id=ZC!1 result=refused" in new, T[-600:] + new[-400:])
+
+
+GROUPS = ("read", "edit", "delete", "programs", "debug", "global", "copy")       # --only=read: E0-E9 (one chain on one page); edit: E10; delete: E11; programs: E12; debug: E13; global: E14 (each a page of its own); copy: E15 (no page)
+LAST_GROUP = {"E10": "edit", "E11": "delete", "E12": "programs", "E13": "debug", "E14": "global", "E15": "copy"}       # a mutant runs the group of its last section; any other last section is in read
 
 
 def main():
@@ -1752,6 +1798,8 @@ def main():
             section_e13()
         if "global" in groups:
             section_e14()
+        if "copy" in groups:
+            section_e15()
     finally:
         sh.teardown()
     say("\nsandbox-tool-entries: %d passed, %d failed" % (sh.tkb.passed, sh.tkb.failed))

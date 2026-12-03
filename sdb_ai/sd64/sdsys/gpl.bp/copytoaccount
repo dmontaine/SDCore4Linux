@@ -5,6 +5,7 @@
 * START-HISTORY:
 * 02 Dec 26 dm S.320 New (account-work-spec B3, Windows leading; owner, 2 Dec 2026: "Yes the ability to copy between accounts needs to be added").
 *              The command form of the master files page's T, for scripts and sdimport: the same rules, audit and compile (!acc_copy).
+* 03 Dec 26 dm S.328 The file is shown as typed (!acc_copy keeps its case: a QM account's BP).
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -59,9 +60,9 @@ $include err.h
    call !acc_copy(facc, fname, id, tacc, replace, result, why, compiled, cout)
    begin case
       case result = 'written'
-         display sysmsg(14192, id, downcase(facc), downcase(tacc), downcase(fname))   ;* Copied %1 from %2 to %3 (%4)
+         display sysmsg(14192, id, downcase(facc), downcase(tacc), fname)   ;* Copied %1 from %2 to %3 (%4)
       case result = 'replaced'
-         display sysmsg(14193, id, downcase(facc), downcase(tacc), downcase(fname))   ;* Replaced %1 in %3 (%4) with the one from %2; ...
+         display sysmsg(14193, id, downcase(facc), downcase(tacc), fname)   ;* Replaced %1 in %3 (%4) with the one from %2; ...
       case 1
          display sysmsg(14194, why)                                                 ;* Nothing was copied: %1
          @system.return.code = -ER$FAILED

@@ -5,6 +5,8 @@
 * START-HISTORY:
 * 02 Dec 26 dm S.320 New (account-work-spec B3, Windows leading; owner, 2 Dec 2026: "Yes the ability to copy between accounts needs to be added").
 *              Shared by COPY.TO.ACCOUNT and the master files page's T key.
+* 03 Dec 26 dm S.328 (found by SD Core for Windows' T2): the file and the program are record ids in either case, as run.in takes them since S.322
+*              (a QM program BP ZT1 was compiled by run.in but refused here); the file name keeps the case typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -53,7 +55,9 @@ $include int$keys.h
    cout = ''
    facc = downcase(trim(facc))
    tacc = downcase(trim(tacc))
-   fname = downcase(trim(fname))
+   fname = trim(fname)                                           ;* its case kept: a QM account's VOC may name its files in upper case (S.328)
+   if downcase(fname) = 'voc' then fname = 'voc'
+   if downcase(fname[1, 5]) = 'dict ' then fname = 'dict ' : trim(fname[6, 999])
    UNDOF = '&entries.undo&'
 
    if not(kernel(K$ADMINISTRATOR, -1)) then
@@ -128,27 +132,30 @@ $include int$keys.h
       gosub audit
       return
    end
-   tpath = fp
+   tpath = fp ; tbase = fb
    if kind = 'bp' then
       if not(fdirtype) or not(sf.isdir) then
          why = base : ' is not a program file (a directory file) in both accounts'
          gosub audit
          return
       end
-      isprog = (base = 'bp' or (len(base) > 3 and base[3] = '.bp') or tvoc.out)
+      lb = downcase(tbase)
+      isprog = (lb = 'bp' or (len(lb) > 3 and lb[3] = '.bp') or tvoc.out)
       if not(isprog) then
          why = base : ' is not a program file of ' : tacc : ' (named bp, ending .bp, or with a .out file beside it)'
          gosub audit
          return
       end
-      for each w in tacc : @fm : base : @fm : id
-         gosub plain
-         if not(wok) then
-            why = 'a name with a character run.in is not given: ' : w[1, 40]
-            gosub audit
-            return
-         end
-      next w
+      w = tacc ; gosub plain                                     ;* the account: a plain word, as run.in takes it
+      if wok then
+         w = tbase ; gosub recid                                 ;* the file and the program: record ids in either case, as run.in takes them (S.322)
+         if wok then w = id ; gosub recid
+      end
+      if not(wok) then
+         why = 'a name with a character run.in is not given: ' : w[1, 40]
+         gosub audit
+         return
+      end
    end
 
    openpath spath to sf else
@@ -250,7 +257,7 @@ $include int$keys.h
 *  B4: a program's record is a file of its own; it belongs to the target account
    if kind = 'bp' then
       call !acc_own(tacc, tpath : @ds : ospath(id, OS$MAPPED.NAME), n.own, own.err)
-      csent = 'run.in ' : tacc : ' basic ' : base : ' ' : id
+      csent = 'run.in ' : tacc : ' basic ' : tbase : ' ' : id
       execute csent trapping aborts capturing cout
       compiled = (index(cout, 'Compiled 1 program(s) with no errors', 1) > 0)
       void kernel(K$AUDIT, 'master compile account=' : tacc : ' file=' : base : ' id=' : id : ' result=' : (if compiled then 'ok' else 'failed'))
@@ -262,7 +269,7 @@ $include int$keys.h
 * The file of kind / base in the account whose directory is adir, by the pointer rule.  Out: fp (its path), fdirtype (a directory file),
 *   tvoc.out (the VOC names <base>.out), why ('' or the refusal).
 file.path:
-   why = '' ; fp = '' ; fdirtype = 0 ; tvoc.out = 0
+   why = '' ; fp = '' ; fdirtype = 0 ; tvoc.out = 0 ; fb = base
    if kind = 'voc' then
       fp = adir : @ds : 'voc'
    end else
@@ -270,7 +277,7 @@ file.path:
          why = 'the VOC cannot be opened'
          return
       end
-      read fr from vf, base else fr = ''
+      read fr from vf, base else fr = ''                         ;* the VOC is a hashed file, so case-insensitive (op_dio1.c, DHF_NOCASE): BP finds bp
       read orx from vf, base : '.out' then tvoc.out = (upcase(trim(orx<1>))[1, 1] = 'F')
       close vf
       if upcase(trim(fr<1>))[1, 1] # 'F' then
@@ -344,6 +351,18 @@ plain:
    if wok then
       for ci = 2 to len(w)
          if not(index('abcdefghijklmnopqrstuvwxyz0123456789._-', w[ci, 1], 1)) then wok = 0
+      next ci
+   end
+   return
+
+* One record id in w, as run.in takes a file or a program name (S.322, the set agreed with SD Core for Windows): letters of either case, digits and
+*   . _ - $ % # & + = , - a letter or digit first, up to 64.  Out: wok.
+recid:
+   wok = (w # '' and len(w) <= 64)
+   if wok then wok = (index('abcdefghijklmnopqrstuvwxyz0123456789', downcase(w[1, 1]), 1) > 0)
+   if wok then
+      for ci = 2 to len(w)
+         if not(index('abcdefghijklmnopqrstuvwxyz0123456789._-$%#&+=,', downcase(w[ci, 1]), 1)) then wok = 0
       next ci
    end
    return

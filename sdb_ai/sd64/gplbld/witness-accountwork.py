@@ -14,6 +14,7 @@
 #               programs, every file made there is in sdg_zwi with group write, and the member zwu runs an imported program in zwi.
 # 3 Dec 26 dm   (SD Core for Windows' T1400 point 1) T3a-c and T10 require WHO to name zwa (the LOGTO was admitted) and count the refusals
 #               themselves (bp.edit, three ZTW REFUSED, OS.EXECUTE refused), so a refused LOGTO can no longer pass them vacuously.
+# 3 Dec 26 dm   S.328 (SD Core for Windows' T2): T2d copies the upper-case program BP ZTU into zwa, compiled and run there.
 # END-HISTORY
 #
 # THE FIXTURE, made through SDSYS and left on the throwaway VM (the clone is deleted after the run): user accounts zwa (os-on, sh-on), zwb and zwu,
@@ -56,6 +57,7 @@ PROGS = {
             "end\n"),
     "ztlg": "program ztlg\nexecute 'LOGTO sdsys'\ncrt 'ZTLG AFTER WHO=' : @who\nend\n",
     "ztwho": "program ztwho\ncrt 'ZTWHO=' : @logname : ' ACCOUNT=' : @who\nend\n",
+    "ZTU": "program ztu\ncrt 'ZTU RAN'\nend\n",                    # S.328: a program named in upper case, as a QM account names them (T2d)
 }
 
 
@@ -159,6 +161,10 @@ def main():
         and "master copy account=zwb to=zwa file=bp id=ztos result=replaced" in audit_since(b0), out2[-500:] + audit_since(b0)[-500:])
     owners = [stat(UROOT + "/zwa/" + p) for p in ("bp/ztos", "bp.out/ztos")]
     row("T2c the copied program and its object belong to zwa:sdu_zwa (%s)" % owners, all(o.startswith("zwa:sdu_zwa ") for o in owners))
+    out = sdsys("T2d", ["copy.to.account sdsys BP ZTU zwa", "run.in zwa run bp ZTU"])
+    row("T2d an upper-case program (BP ZTU, as a QM account names them; S.328, Windows' T2) is copied, compiled in zwa by run.in and runs there",
+        "Copied ZTU from sdsys to zwa" in out and "Compiled ZTU in zwa by run.in" in out and "ZTU RAN" in out
+        and os.path.isfile(UROOT + "/zwa/bp/ZTU") and os.path.exists(UROOT + "/zwa/bp.out/ZTU"), out)
 
     # ------------------------------------------------------------------ T3, T10, T5: SDSYS LOGTO A
     out = sdsys("T3 T10 T5", ["LOGTO zwa", "WHO", "RUN bp zt1", "RUN bp ztos", "BASIC bp zt1", "RUN bp ztw n voc ztx X", "RUN bp ztw d $hold ztx D^0",
