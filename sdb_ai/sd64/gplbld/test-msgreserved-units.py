@@ -77,10 +77,12 @@ RESERVED_FOR_OVERFLOW = range(14995, 15000)
 # so they went in round 2 of the audit (S.62 P-1242, P-1243).  14185 went on 19 Nov 26 with create.account's loading of the
 # example programs (the owner: the person loads their own).  11810 and 11813 went on 29 Nov 26 with the typed-name step
 # of the confirm box (S.314, the owner: "drop the typed names").  11189 went on 3 Dec 26 with the test app tool_tktest, its only
-# citer (S.338; the owner accepted the removal: "Accept them all").  Add a number here in the change that deletes its file.
+# citer (S.338; the owner accepted the removal: "Accept them all").  11727 (S.88 E1/E2, deleted since) was never listed: added 3 Dec 26
+# on SD Core for Windows' word (its 448), whose Windows-only 12732 (= 11727 + 1005) must not be met by a carry.
+# Add a number here in the change that deletes its file.
 RETIRED = {10191, 11190, 10032, 10033,
            11137, 11144, 11186, 11187, 11198, 11652, 11670, 11671, 11753, 11754, 11761, 11985, 11986, 11987,
-           14185, 11810, 11813, 11189}
+           14185, 11810, 11813, 11189, 11727}
 
 
 def message_ids(messages_dir):
