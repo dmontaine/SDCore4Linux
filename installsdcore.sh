@@ -22,6 +22,10 @@
 #   openSUSE are served by the upstream sdb64 installer until this one is
 #   stable.
 #
+#   03 Dec 2026 dm - S.342 (found by S.335's real-install witness): firewalld's zone check ran its command as one word under
+#   this script's IFS, so a zone that already admitted a port (the home zone's ssh service) got SD's rule and a record line
+#   anyway, and the zones a Keep reload reopens ("zones: public work") were one word, so none was reopened.  Both split now.
+#
 #   03 Dec 2026 dm - S.334 (network audit D3, D6): "local and remote ssh" takes SD's own loopback drop-in out when a
 #   reinstall finds it (sshd stayed on loopback while the summary said ENABLED), and a rule for 22 that could not be
 #   added is said in red with remote.ssh on, as the API's is (S.292), instead of being reported as added.
@@ -1294,11 +1298,14 @@ fwd_zones_now() {   # the zones a rule goes to, one per line; the fallback is sa
     fi
 }
 fwd_zone_allows() {   # fwd_zone_allows ZONE PORT/PROTO - the zone's saved configuration admits it (target ACCEPT, an entry or range, the ssh service for 22)
-    local saved
-    if fwd_up; then saved="sudo firewall-cmd --permanent --zone=$1"; else saved="sudo firewall-offline-cmd --zone=$1"; fi
-    [ "$($saved --get-target 2>/dev/null)" = ACCEPT ] && return 0
-    $saved --query-port="$2" >/dev/null 2>&1 && return 0
-    [ "$2" = 22/tcp ] && $saved --query-service=ssh >/dev/null 2>&1
+    # 03 Dec 26 S.342: the command is an ARRAY.  As a string ("sudo firewall-cmd --permanent --zone=...") it was never split under this
+    #   script's IFS=$'\n\t', so it ran as one word that is no command: no zone ever "admitted" a port, and the installer added and RECORDED
+    #   22/tcp in a zone that carries the ssh service (measured on a real install) - a record remote.ssh off and the uninstaller remove by.
+    local -a saved
+    if fwd_up; then saved=(sudo firewall-cmd --permanent --zone="$1"); else saved=(sudo firewall-offline-cmd --zone="$1"); fi
+    [ "$("${saved[@]}" --get-target 2>/dev/null)" = ACCEPT ] && return 0
+    "${saved[@]}" --query-port="$2" >/dev/null 2>&1 && return 0
+    [ "$2" = 22/tcp ] && "${saved[@]}" --query-service=ssh >/dev/null 2>&1
 }
 fwd_record_add() {   # fwd_record_add PORT/PROTO ZONE
     sudo mkdir -p /etc/sdcore || return 1
@@ -1312,7 +1319,9 @@ fwd_record_add() {   # fwd_record_add PORT/PROTO ZONE
 }
 fwd_allow_zones() {   # fwd_allow_zones PORT/PROTO [ZONES] - every active zone, or only the listed ones
     local z zones bad=0
-    if [ "$#" -ge 2 ]; then zones=$2; else zones=$(fwd_zones_now); fi
+    # 03 Dec 26 S.342: a ZONES list comes from api-access.saved's "zones: public work" (spaces); this script's IFS splits on newlines and tabs
+    #   only, so the list is put one zone a line.  As one word it failed fwd_zone_ok and NO zone was reopened at a reload, though it said so.
+    if [ "$#" -ge 2 ]; then zones=$(printf '%s\n' "$2" | tr ' ' '\n'); else zones=$(fwd_zones_now); fi
     for z in $zones; do
         fwd_zone_ok "$z" || continue
         if fwd_zone_allows "$z" "$1"; then echo "firewalld zone $z already admits $1; nothing added there."; continue; fi

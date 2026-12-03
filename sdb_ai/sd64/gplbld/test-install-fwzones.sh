@@ -38,7 +38,10 @@ FAKE="$HERE/fake-firewalld.sh"
 
 cut_block() { awk -v b="# $2-BEGIN" -v e="# $2-END" '{ t = $0; sub(/^[ \t]+/, "", t) } t == b { f = 1; next } t == e { f = 0 } f { print }' "$1"; }
 ZONES=$(cut_block "$INST" FW-ZONES); KEEP=$(cut_block "$INST" API-KEEP); DZ=$(cut_block "$DEL" FW-ZONES-DELETE)
-IOPTS=$(grep -E '^set -' "$INST" | head -1); DOPTS=$(grep -E '^set -' "$DEL" | head -1)
+# The set AND the IFS line of each script (3 Dec 26, S.342): run with the set line alone, I2 and I3 passed while the real installer, under
+# IFS=$'\n\t', ran "$saved --query-port" as ONE command word (so no zone ever "already admitted" a port) and kept " public home" as ONE zone.
+IOPTS=$(grep -E '^(set -|IFS=)' "$INST" | head -2); DOPTS=$(grep -E '^(set -|IFS=)' "$DEL" | head -2)
+[ "$(printf '%s\n' "$IOPTS" | grep -c '^IFS=')" = 1 ] || { echo "test-install-fwzones: CANNOT RUN - no IFS line read from $INST"; exit 2; }
 echo "installer : $INST"; echo "deleter   : $DEL"
 for b in ZONES KEEP DZ; do [ -z "${!b}" ] && { echo "test-install-fwzones: CANNOT RUN - no $b block"; exit 2; }; done
 [ -x "$FAKE" ] || [ -f "$FAKE" ] || { echo "test-install-fwzones: CANNOT RUN - no $FAKE"; exit 2; }
@@ -80,10 +83,18 @@ fw_reset running public "public trusted work"; echo "target ACCEPT" > "$T/fw/per
 row "I2 a zone with target ACCEPT and a zone already listing it: nothing added there, neither recorded; the other zone gets it" \
     "$(! has perm trusted 'port 4247/tcp' && ! grep -q 'trusted' "$REC" && ! grep -q 'work' "$REC" && has perm public 'port 4247/tcp' \
        && [[ "$o" == *"zone trusted already admits"* && "$o" == *"zone work already admits"* ]] && echo 0 || echo 1)" "$o"
-# I3 (the owner's question: a zone closed by hand stays closed through an upgrade)
-fw_reset running public "public home"; o=$(run_allow 4247/tcp " public")
-row "I3 upgrade form: only the zone the API was still open in (public) gets it; home, closed by hand, stays closed and unrecorded" \
-    "$(has perm public 'port 4247/tcp' && ! has perm home 'port 4247/tcp' && ! has rt home 'port 4247/tcp' && ! grep -q home "$REC" && echo 0 || echo 1)" "$o"
+# I2s (S.342, measured on a real install 3 Dec 26: firewalld's home zone carries the ssh service, and the installer added 22/tcp there anyway and
+# recorded it, so remote.ssh off and the uninstaller would remove by a record of a rule the zone never needed)
+fw_reset running public "public home"; echo "service ssh" > "$T/fw/perm/home"; o=$(run_allow 22/tcp)
+row "I2s 22/tcp and a zone carrying the ssh service: nothing added there, not recorded; the other zone gets it" \
+    "$(! has perm home 'port 22/tcp' && ! grep -q 'home' "$REC" && has perm public 'port 22/tcp' && grep -qx '22/tcp public' "$REC" \
+       && [[ "$o" == *"zone home already admits"* ]] && echo 0 || echo 1)" "$o"
+# I3 (the owner's question: a zone closed by hand stays closed through an upgrade).  The zone list is what API-KEEP reads from "zones: public work",
+# leading space and all; work, still open, gets it back; home, closed by hand, stays closed.
+fw_reset running public "public home work"; o=$(run_allow 4247/tcp " public work")
+row "I3 upgrade form: only the zones the API was still open in (public, work) get it; home, closed by hand, stays closed and unrecorded" \
+    "$(has perm public 'port 4247/tcp' && has perm work 'port 4247/tcp' && grep -qx '4247/tcp work' "$REC" \
+       && ! has perm home 'port 4247/tcp' && ! has rt home 'port 4247/tcp' && ! grep -q home "$REC" && echo 0 || echo 1)" "$o"
 # I4
 fw_reset stopped public ""; o=$(run_allow 22/tcp)
 row "I4 firewalld stopped: the default zone's saved set gets it, recorded, and it says why the default zone" \
@@ -151,7 +162,7 @@ run_ufwdel() {   # conf_deleted "rules"
   OPTS="$DOPTS" BLK="$(sub "$(cut_block "$DEL" UFW-NARROW)")" CD="$1" RULES="$2" AP="$T/home" bash -c '
       eval "$OPTS"; conf_deleted=$CD; acct_path=$AP
       sudo() { "$@"; }
-      ufw() { case "$*" in "show added") printf "Added user rules:\n%s\n" "$RULES" ;; "delete allow 4247/tcp") echo DELETED-PLAIN ;; esac; }
+      ufw() { case "$1 ${2:-} ${3:-}" in "show added ") printf "Added user rules:\n%s\n" "$RULES" ;; "delete allow 4247/tcp") echo DELETED-PLAIN ;; esac; }
       eval "$BLK"; echo REACHED-END' 2>&1
 }
 if [ -z "$(cut_block "$DEL" UFW-NARROW)" ]; then row "U0 the UFW-NARROW block is there" 1 "no block"; else
