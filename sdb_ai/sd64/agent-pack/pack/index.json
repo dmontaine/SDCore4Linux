@@ -28754,7 +28754,7 @@
 "part": "reference/tcl-verbs.md",
 "since": "LC2.0-0",
 "tier": "reference",
-"words": 180
+"words": 190
 },
 "tcl:said": {
 "kind": "tcl.keyword",

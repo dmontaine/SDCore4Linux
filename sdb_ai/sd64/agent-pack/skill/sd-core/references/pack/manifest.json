@@ -108,7 +108,7 @@
   },
   "tcl.verb": {
    "chunks": 211,
-   "sha256": "3846287b29d29fc5fc600eabe3841c182d74a88ca2d3f4e8fd77a59edafac3ff"
+   "sha256": "42021273ba3b8d8360232b6544220abb2f46a25af7c9201e7f5df10539e4198e"
   },
   "tcl.verb+keyword": {
    "chunks": 4,
@@ -150,7 +150,7 @@
    "words": 569
   },
   "index.json": {
-   "sha256": "3d2207a57e69eaef9e426a25f5067fcc9e93ae368dbeb1e700fad92847875303"
+   "sha256": "6f35e5fc51eced6baccd57e2c44e9cac77fc9ca09a1bca8cd881575a10878065"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -194,8 +194,8 @@
   },
   "reference/tcl-verbs.md": {
    "chunks": 215,
-   "sha256": "bc649c7083e72f002c6ab5d8ad1d9ef39686e785c8fe75ba4df6841b496fa020",
-   "words": 10378
+   "sha256": "1a036e8dba83f394b412acadc86fad7a76046f93a277de03206b6cda67a62e2c",
+   "words": 10388
   },
   "reference/voc.md": {
    "chunks": 12,

@@ -12,6 +12,8 @@
 #               and ztos runs there as zwu; T9e run.in zwg run bp ztos runs the OS command as sdrunin.  T8 (B5): AccountMigration's sdexport exports
 #               zwa, its sdimport (run from SDSYS) loads the dump into a new group account zwi, the run.in lines its report lists compile the
 #               programs, every file made there is in sdg_zwi with group write, and the member zwu runs an imported program in zwi.
+# 3 Dec 26 dm   (SD Core for Windows' T1400 point 1) T3a-c and T10 require WHO to name zwa (the LOGTO was admitted) and count the refusals
+#               themselves (bp.edit, three ZTW REFUSED, OS.EXECUTE refused), so a refused LOGTO can no longer pass them vacuously.
 # END-HISTORY
 #
 # THE FIXTURE, made through SDSYS and left on the throwaway VM (the clone is deleted after the run): user accounts zwa (os-on, sh-on), zwb and zwu,
@@ -161,13 +163,18 @@ def main():
     # ------------------------------------------------------------------ T3, T10, T5: SDSYS LOGTO A
     out = sdsys("T3 T10 T5", ["LOGTO zwa", "WHO", "RUN bp zt1", "RUN bp ztos", "BASIC bp zt1", "RUN bp ztw n voc ztx X", "RUN bp ztw d $hold ztx D^0",
                               "RUN bp ztw n bp ztx X", "run.in zwb basic bp ztos", "RUN bp ztlg", "LOGTO sdsys", "WHO", "run.in zwa basic bp zt1"])
-    row("T3a after LOGTO zwa the session is zwa and runs zt1 there", "ZT1 RAN IN zwa" in out, out)
-    row("T3b zwa's three edit gates are off as delivered, and BASIC, a dictionary write and a VOC write are refused (a bp write too)",
-        "Compiled 1 program(s) with no errors" not in out.split("LOGTO sdsys")[0] and "ZTW WROTE" not in out, out)
     pre3 = out.split("LOGTO sdsys")[0]
+    # 3 Dec 26 (SD Core for Windows' T1400 point 1): every row read in zwa first requires that the LOGTO was ADMITTED (WHO names zwa), and the refusal rows count
+    #   the refusals themselves, not only the absence of a success: a refused LOGTO left the session where it was and would have passed them vacuously
+    in_zwa = bool(re.search(r"(?m)^\s*\d+\s+zwa\b", pre3)) and "ZT1 RAN IN zwa" in pre3
+    row("T3a after LOGTO zwa the session is zwa (WHO says so) and runs zt1 there", in_zwa, out)
+    row("T3b zwa's three edit gates are off as delivered: BASIC is refused (bp.edit), and the VOC, dictionary and bp writes are each refused (three ZTW REFUSED)",
+        in_zwa and "Compiled 1 program(s) with no errors" not in pre3 and "ZTW WROTE" not in out
+        and "an account that has bp.edit" in pre3 and pre3.count("ZTW REFUSED") == 3, out)
     row("T3c the administrator's run.in is not available in zwa (it is SDSYS's verb, and the flag is off there)",
-        "Command requires administrator privileges" in pre3 or "run.in is not in your VOC" in pre3, out)
-    row("T10 RUN ztos in zwa (os-on) after SDSYS's LOGTO: the OS command is refused (P1); zt1 still ran", "ZTOS START" in out and "ZTOS WHO=" not in out, out)
+        in_zwa and ("Command requires administrator privileges" in pre3 or "run.in is not in your VOC" in pre3), out)
+    row("T10 RUN ztos in zwa (os-on) after SDSYS's LOGTO: the OS command is refused (P1); zt1 still ran",
+        in_zwa and "ZTOS START" in pre3 and "ZTOS WHO=" not in out and "not permitted to use OS.EXECUTE" in pre3, out)
     row("T5a a program's LOGTO sdsys there is refused (14190), and it stays in zwa", "Away from SDSYS, logto is accepted only when typed at the command prompt" in out
         and "ZTLG AFTER WHO=zwa" in out, out)
     after = out.split("LOGTO sdsys")[-1] if "LOGTO sdsys" in out else ""
