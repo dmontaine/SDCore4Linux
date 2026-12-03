@@ -19,6 +19,8 @@
 * 
 *
 * START-HISTORY:
+* 03 Dec 26 dm S.325 (owner, 3 Dec 2026, relayed by SD Core for Windows: "429 yes"): a GROUP account (sdg_) may be given SH-ON / OS-ON, off unless asked;
+*              every member who enters it has them, as that member.  An other account is still refused (10105).
 * 18 Nov 26 dm S.62 round 7: SSH / API / BOTH / NONE on a group account says 10087 (a group account, reach it with logto)
 *              instead of 10081 status 2, as set.files and SD Core for Windows say it; nothing else changes.
 * 17 Nov 26 dm S.62 (LC3; the owner's decision of 17 Nov 2026: key sign-in is off as delivered for the accounts SD makes, a documented loosening for the administrator):
@@ -1581,9 +1583,12 @@ os.set:
 *   A GROUP or OTHER account is entered by whoever its Linux group admits, so a shell granted to it would
 *   be a shell granted to all of them, decided by group membership rather than by the administrator who
 *   typed SH-ON.  sdu_ is the only group that names one person (the Windows port's 10105).
+*   3 Dec 26, S.325 (owner: "429 yes"): a GROUP account (sdg_) may have them; each member who enters it has them as that member, and P1
+*   (the kernel) still gives an administrator's LOGTO neither.  An OTHER account is still refused.
 *   28 Oct 26, S.88 plan 2.9 (D2): the recovery copy is refused the same way, with its own reason (11771): the copy sits in the account's directory, and in a
 *   group or other account several people can rename entries there, so the private directory the editor checks could be swapped for somebody else's.
-   if group.name[1,4] # 'sdu_' and os.field # ACC$SD.ACCOUNTS and os.field # ACC$VOC.EDIT and os.field # ACC$BP.EDIT and os.field # ACC$DICT.EDIT and os.field # ACC$SHARED.READ and os.field # ACC$SHARED.WRITE and os.field # ACC$NET and os.field # ACC$PINS then
+   os.grp.ok = (group.name[1,4] = 'sdg_' and (os.field = ACC$SH or os.field = ACC$OS.EXEC))
+   if group.name[1,4] # 'sdu_' and not(os.grp.ok) and os.field # ACC$SD.ACCOUNTS and os.field # ACC$VOC.EDIT and os.field # ACC$BP.EDIT and os.field # ACC$DICT.EDIT and os.field # ACC$SHARED.READ and os.field # ACC$SHARED.WRITE and os.field # ACC$NET and os.field # ACC$PINS then
       @system.return.code = -ER$FAILED
       if os.field = ACC$RECOVERY then
          crt sysmsg(11771, acc.name)  ;* %1 is not a user account, and a recovery copy is kept only in a user account, for its own person; nothing was changed

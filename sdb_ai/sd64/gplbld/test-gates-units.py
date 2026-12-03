@@ -5,6 +5,8 @@
   python3 .../test-gates-units.py --selftest
 
 No sudo, no install, no sd.  Exit 0 every check passed, 1 a check failed, 2 it could not run.  Written 13 Oct 26.  28 Oct 26: B28 pins SED's PATH: (one open, no upcase retry), two mutants.
+3 Dec 26 (S.325, owner "429 yes"): B7 a GROUP account may have SH/OS (written only when asked), an OTHER account is still refused;
+B13b os.set lets sdg_ through for SH/OS only.  Three mutants.
 17 Nov 26 (S.62 P-4906): B15b, the account manifest stops when a group lookup could not be made (ssh.key fails closed), two mutants.
 19 Oct 26 (integration): the mutant "CREATE.ACCOUNT OS-ON sets the wrong field" is anchored on the OS-ON case line.  1daee9d's `gates=` audit line
 added a second `settings<CA$OS.EXECUTE> = 1` ahead of the parse, sub() changes the first occurrence only, and so the mutant changed the audit text and
@@ -300,8 +302,11 @@ def checks(srcs, messages_dir):
        and not any(x in ca[att:att_end] for x in ("access.ssh = @true", "access.api = @true", "os.sh.want = @true", "os.exec.want = @true",
                                                    "if attach then")),
        "attach block %s..%s" % (att, att_end))
-    ck("B7 a GROUP and an OTHER account given SH or OS are refused with 10105",
-       ca.count("os.sh.want or os.exec.want") >= 2 and ca.count("err = 10105") >= 2)
+    oth = ca[at(ca, "case acc.type = 'OTHER'"):]
+    grw = ca[at(ca, 'if acc.type = "GROUP" then'):][:200]
+    ck("B7 an OTHER account given SH or OS is refused with 10105; a GROUP account's record gets each as 'yes' only when asked (S.325)",
+       ca.count("err = 10105") == 1 and re.search(r"if os\.sh\.want or os\.exec\.want then\s*@system\.return\.code = -ER\$ARGS\s*err = 10105", oth)
+       and "if os.sh.want then acc.rec<ACC$SH> = 'yes'" in grw and "if os.exec.want then acc.rec<ACC$OS.EXEC> = 'yes'" in grw)
     wr = at(ca, "write acc.rec to acc.f, acc.name")
     ck("B8 the register record gets ACC$SH and ACC$OS.EXEC as yes/no for a USER account, before it is written",
        0 < at(ca, "acc.rec<ACC$SH> = if os.sh.want then 'yes' else 'no'") < wr
@@ -325,6 +330,10 @@ def checks(srcs, messages_dir):
        0 < rd < wt and "sysmsg(10114, acc.name)" in osset)
     ck("B13 os.set reports both fields afterwards (10102), refuses a non-sdu_ account (10105) and says 'no change' (10080)",
        "sysmsg(10102, acc.name, os.sh.now, os.ex.now)" in osset and "sysmsg(10105, acc.name)" in osset and "sysmsg(10080, acc.name)" in osset)
+
+    ck("B13b os.set lets a GROUP account (sdg_) through for SH and OS.EXECUTE only, not an OTHER account (S.325)",
+       "os.grp.ok = (group.name[1,4] = 'sdg_' and (os.field = ACC$SH or os.field = ACC$OS.EXEC))" in osset
+       and "if group.name[1,4] # 'sdu_' and not(os.grp.ok) and" in osset)
 
     ed = c["edit"]
     cpm = ed[at(ed, "check.permitted:"):][:1400]
@@ -567,7 +576,10 @@ MUTANTS = [
     ("a new account is on both routes by default again", sub("create_account", "access.ssh = (settings<CA$ROUTE.SSH> = 1)", "access.ssh = settings<CA$ROUTE.SSH> # '0'")),
     ("a new account gets the shell by default", sub("create_account", "os.sh.want = (settings<CA$OS.SH> = 1)", "os.sh.want = (settings<CA$OS.SH> # '0')")),
     ("ATTACH turns the four on again for the installing user", sub("create_account", "      end\n* 13 Oct 26 dm - S.63 (owner, 13 Oct 2026, second sitting:", "      end\n      access.ssh = @true\n      os.sh.want = @true\n* 13 Oct 26 dm - S.63 (owner, 13 Oct 2026, second sitting:")),
-    ("a GROUP account may be given a shell", sub("create_account", "     if os.sh.want or os.exec.want then\n       @system.return.code = -ER$ARGS\n       err = 10105:@vm:acc.name ;* %1 is a group account", "     if @false then\n       @system.return.code = -ER$ARGS\n       err = 10105:@vm:acc.name ;* %1 is a group account")),
+    ("an OTHER account may be given a shell", sub("create_account", "     if os.sh.want or os.exec.want then\n       @system.return.code = -ER$ARGS\n       err = 10105:@vm:acc.name ;* %1 has no Linux user", "     if @false then\n       @system.return.code = -ER$ARGS\n       err = 10105:@vm:acc.name ;* %1 has no Linux user")),
+    ("a GROUP account gets the shell without asking", sub("create_account", "     if os.sh.want then acc.rec<ACC$SH> = 'yes'", "     acc.rec<ACC$SH> = 'yes'")),
+    ("os.set lets every group through for every field", sub("modifya", "os.grp.ok = (group.name[1,4] = 'sdg_' and (os.field = ACC$SH or os.field = ACC$OS.EXEC))", "os.grp.ok = (group.name[1,4] = 'sdg_')")),
+    ("os.set lets an OTHER account have a shell", sub("modifya", "os.grp.ok = (group.name[1,4] = 'sdg_' and", "os.grp.ok = (group.name[1,4] # 'sdu_' and")),
     ("the register is written without the gate fields", sub("create_account", "     acc.rec<ACC$SH> = if os.sh.want then 'yes' else 'no'\n", "")),
     ("CREATE.ACCOUNT OS-ON sets the wrong field", sub("createa", "         case upcase(token) = 'OS-ON'\n            settings<CA$OS.EXECUTE> = 1", "         case upcase(token) = 'OS-ON'\n            settings<CA$OS.SH> = 1")),
     ("MODIFY.ACCOUNT SH-OFF turns the shell on", sub("modifya", "os.field = ACC$SH ; os.want = @false", "os.field = ACC$SH ; os.want = @true")),

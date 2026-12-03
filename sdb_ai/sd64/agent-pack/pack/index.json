@@ -3897,7 +3897,7 @@
 "part": "core.md",
 "since": "-",
 "tier": "core",
-"words": 267
+"words": 269
 },
 "core:start": {
 "kind": "core.start",
@@ -26150,7 +26150,7 @@
 "part": "reference/system.md",
 "since": "-",
 "tier": "reference",
-"words": 401
+"words": 403
 },
 "sys:word:add": {
 "kind": "sys.word",
@@ -27060,7 +27060,7 @@
 "part": "reference/tcl-verbs.md",
 "since": "0.6.3",
 "tier": "reference",
-"words": 83
+"words": 85
 },
 "tcl:create.file": {
 "kind": "tcl.verb",

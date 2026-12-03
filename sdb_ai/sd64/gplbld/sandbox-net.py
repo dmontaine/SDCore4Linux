@@ -485,14 +485,15 @@ def modify_section():
     out = g.adm(["modify.account zznnosuch net-on"])
     row("an account that is not in the register is refused (6003)", has_line(out, msg(6003)) and not os.path.exists(os.path.join(g.SYS, "accounts", "zznnosuch")), repr(out[-3:]))
 
-    # a GROUP account takes the word as SD-ON does; SH-ON, which a group may not have, is the control that the group test is on
+    # a GROUP account takes the word as SD-ON does; XFER-ON, which a group may not have, is the control that the group test is on (3 Dec 26: SH-ON
+    # was the control until S.325 let a group account have it)
     g.reg_write("zznmodg", ["/tmp/zznmodg", "", "sdg_zznmodg", "", "", "", "", "", "", "", "", "", "", "", ""])
     out = g.adm(["modify.account zznmodg net-on"])
     row("a GROUP account (sdg_) is accepted: 'Account zznmodg has NET yes', field 15 = yes", has_line(out, msg(11411, "zznmodg", "yes")) and fields15("zznmodg")[14] == "yes", repr(out[-3:]))
     out = g.adm(["modify.account zznmodg net-off"])
     row("...and NET-OFF takes it off again", has_line(out, msg(11411, "zznmodg", "no")) and fields15("zznmodg")[14] == "no", repr(out[-3:]))
-    out = g.adm(["modify.account zznmodg sh-on"])
-    row("CONTROL: SH-ON on the same group account is refused (10105) and field 7 stays blank", has_line(out, msg(10105, "zznmodg")) and fields15("zznmodg")[6] == "", repr(out[-3:]))
+    out = g.adm(["modify.account zznmodg xfer-on"])
+    row("CONTROL: XFER-ON on the same group account is refused (14075) and field 15 is as NET-OFF left it", has_line(out, msg(14075, "zznmodg")) and fields15("zznmodg")[14] == "no", repr(out[-3:]))
 
     # an ordinary account has no such verb
     before = fields15("zznoff")

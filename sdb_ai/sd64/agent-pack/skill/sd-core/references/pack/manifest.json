@@ -36,7 +36,7 @@
   },
   "core.digest": {
    "chunks": 5,
-   "sha256": "9260b4f4c9d1569336906e294d332529f257c873565cd630eb17e49775648d8d"
+   "sha256": "814bfd933bf069f0d9cbc2f33730e2f6b2a0df30b8d9d62fa572100f6d528bf6"
   },
   "core.start": {
    "chunks": 1,
@@ -88,7 +88,7 @@
   },
   "sys.param": {
    "chunks": 58,
-   "sha256": "211962a87e9518d318a5c849f6abd5302e750ba151c6153cd17f1bbc4fb8939a"
+   "sha256": "8795b35297fae1240acd88f9077aa2c650a840f93f406b630041a24078a95624"
   },
   "sys.releases": {
    "chunks": 1,
@@ -96,11 +96,11 @@
   },
   "sys.syntax": {
    "chunks": 1,
-   "sha256": "3e5bb536b86e9e926e89fa800328663a4ac8914e0645905234bbfb194997990c"
+   "sha256": "1a1daa7d2003dc22cb82cfaf00b51d244f32aafc40e83b34838d74677a1a7c46"
   },
   "sys.word": {
    "chunks": 47,
-   "sha256": "96ec965a4146dcde65a6034db6f40ce2b94dd84062eeecacd0b420b3d18c1f1d"
+   "sha256": "a924da5c14981585dff22b63d30ac9ed148ef3972b88c191c8fa6b051d07caf2"
   },
   "tcl.keyword": {
    "chunks": 214,
@@ -108,7 +108,7 @@
   },
   "tcl.verb": {
    "chunks": 211,
-   "sha256": "cc4f192d4106bb3495a765cd0114e55c2bb7c20293437dbaf863ce5ba8893200"
+   "sha256": "3846287b29d29fc5fc600eabe3841c182d74a88ca2d3f4e8fd77a59edafac3ff"
   },
   "tcl.verb+keyword": {
    "chunks": 4,
@@ -136,8 +136,8 @@
  "parts": {
   "core.md": {
    "chunks": 6,
-   "sha256": "7a18a2a8ca49a51a0f06c0f54c98606be631834edf517198a41b761483ba6d0d",
-   "words": 1442
+   "sha256": "4d370b819594fe00d5f364545929ab1762e5d5fb4e4fdba7e55f2c668e1efc45",
+   "words": 1444
   },
   "examples/dictionary-items.md": {
    "chunks": 72,
@@ -150,7 +150,7 @@
    "words": 569
   },
   "index.json": {
-   "sha256": "1f4989c0368f27d632c5467fdfa0c5dbe5b23c672daabb1801c84b1dfcdccb11"
+   "sha256": "039b40031db9b9232600c569022185ff33054e5666f2a678e2e22ac6f1ba4863"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -184,8 +184,8 @@
   },
   "reference/system.md": {
    "chunks": 107,
-   "sha256": "9157c44ab4446a02b28bbfd97f0b6ccadfe4d8d52106a48a6d77d84b0c5501c1",
-   "words": 3446
+   "sha256": "5d0c5ea49e205a8e1acfd662063941e9f4e3a1244076e57bc8528bf0bdb21d5a",
+   "words": 3448
   },
   "reference/tcl-keywords.md": {
    "chunks": 214,
@@ -194,8 +194,8 @@
   },
   "reference/tcl-verbs.md": {
    "chunks": 215,
-   "sha256": "54115e3aca4a535502f95d75934f3313b863b1522a097364731351aa7b697b5d",
-   "words": 10376
+   "sha256": "bc649c7083e72f002c6ab5d8ad1d9ef39686e785c8fe75ba4df6841b496fa020",
+   "words": 10378
   },
   "reference/voc.md": {
    "chunks": 12,

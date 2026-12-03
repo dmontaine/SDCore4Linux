@@ -4,9 +4,14 @@
 # for Linux (owner, 2 Dec 2026: "Behaviors need to be the same between the two Core versions"; the Windows pair is verify-accountwork.ps1).
 #
 #   python3 /tmp/witness-accountwork.py            on the VM, as the installing user (NOT root, NOT under sudo; every privileged step is its own sudo)
+#   AM_DIR=/tmp/am python3 /tmp/witness-accountwork.py    T8 too: AM_DIR holds AccountMigration's sdexport and sdimport (its commit is printed)
 #
 # START-HISTORY:
 # 3 Dec 26 dm   New (S.323): T1-T7, T9, T10 of the spec's table; T8 (sdimport, B5) is the AccountMigration work's and is reported NOT RUN.
+# 3 Dec 26 dm   S.325 (owner, "429 yes": a group account may have sh-on / os-on): F0 reads zwg's "SH yes, OS.EXECUTE yes"; T6b zwu has a shell in zwg
+#               and ztos runs there as zwu; T9e run.in zwg run bp ztos runs the OS command as sdrunin.  T8 (B5): AccountMigration's sdexport exports
+#               zwa, its sdimport (run from SDSYS) loads the dump into a new group account zwi, the run.in lines its report lists compile the
+#               programs, every file made there is in sdg_zwi with group write, and the member zwu runs an imported program in zwi.
 # END-HISTORY
 #
 # THE FIXTURE, made through SDSYS and left on the throwaway VM (the clone is deleted after the run): user accounts zwa (os-on, sh-on), zwb and zwu,
@@ -127,6 +132,7 @@ def main():
     out = sdsys("fixture", setup)
     made = all(os.path.isdir(p) for p in (UROOT + "/zwa", UROOT + "/zwb", UROOT + "/zwu", GROOT + "/zwg"))
     row("F0 the fixture: three user accounts and a group account exist, and the four programs compiled in SDSYS", made and out.count("Compiled 1 program(s) with no errors") >= 4, out)
+    row("F0b the group account zwg takes sh-on and os-on (S.325): 'Account zwg has SH yes, OS.EXECUTE yes'", "Account zwg has SH yes, OS.EXECUTE yes" in out, out)
     if not made:
         return 1
 
@@ -176,13 +182,14 @@ def main():
     row("T4 zwa's user runs zt1, rewrites it, compiles it and runs it again, with no access error on what SDSYS made",
         "ZT1 RAN IN zwa" in out and "ZTW WROTE zt1" in out and "Compiled 1 program(s) with no errors" in out and "ZT1B RAN" in out, out)
 
-    # ------------------------------------------------------------------ T6: U (sh off) LOGTOs into group account G (sh on, bp on)
-    # 3 Dec 26: a group account cannot be given sh-on or os-on (modify.account's 10105, on both Cores: "has no Linux user"), so the spec's
-    #   "G (sh on)" is not reachable as built; raised with Windows.  What T6 measures: zwu, whose own account is bp-off, has zwg's bp-on there.
-    out = user("zwu", UROOT + "/zwu", "T6", ["BASIC bp zt1", "LOGTO zwg", "RUN bp zt1", "BASIC bp zt1"])
+    # ------------------------------------------------------------------ T6: U (sh off) LOGTOs into group account G (sh on, os on, bp on)
+    out = user("zwu", UROOT + "/zwu", "T6", ["BASIC bp zt1", "SH echo ZWSH=$(whoami)", "LOGTO zwg", "RUN bp zt1", "BASIC bp zt1", "SH echo ZWSH=$(whoami)",
+                                             "RUN bp ztos"])
     pre, _, post = out.partition("LOGTO zwg")
-    row("T6 zwu (bp off in its own account) has zwg's switches after LOGTO: zwg's program runs, and it compiles in zwg (bp on)",
+    row("T6a zwu (bp off in its own account) has zwg's switches after LOGTO: zwg's program runs, and it compiles in zwg (bp on)",
         "Compiled 1 program(s) with no errors" not in pre and "ZT1 RAN IN zwg" in post and "Compiled 1 program(s) with no errors" in post, out)
+    row("T6b zwu has no shell in its own account and has zwg's in zwg, as zwu; ztos's OS command runs there as zwu (S.325)",
+        "ZWSH=zwu" not in pre and "not permitted to use the operating system shell" in pre and "ZWSH=zwu" in post and "ZTOS WHO=zwu" in post, out)
 
     # ------------------------------------------------------------------ T7: the files T1-T2 made, and the group account's
     listing = {p: stat(p) for p in (UROOT + "/zwa/bp/zt1", UROOT + "/zwa/bp.out/zt1", UROOT + "/zwa/bp/ztos", UROOT + "/zwa/bp.out/ztos",
@@ -195,22 +202,56 @@ def main():
         all(s.startswith("zwa:sdu_zwa ") for s in ua) and all(re.match(r"^\S+:sdg_zwg [0-7]?[67][67][0-7]$", s) for s in ga), repr(listing))
 
     t9(a0)
-    print("NOT RUN  T8 sdimport per B5 from SDSYS into a new group account (the AccountMigration rework of sdimport is not built yet)")
+    am = os.environ.get("AM_DIR", "")
+    if am:
+        t8(am)
+    else:
+        print("NOT RUN  T8 sdimport per B5 from SDSYS into a new group account (no AM_DIR given)")
     np = sum(1 for n, ok in ROWS if ok)
-    print("\nwitness-accountwork: %d passed, %d failed (T8 not run)" % (np, len(ROWS) - np))
+    print("\nwitness-accountwork: %d passed, %d failed%s" % (np, len(ROWS) - np, "" if am else " (T8 not run)"))
     return 0 if np == len(ROWS) else 1
+
+
+# ------------------------------------------------------------------ T8: sdimport per B5 from SDSYS into a new group account
+def t8(am):
+    for f in ("sdexport", "sdimport"):
+        if not os.path.isfile(os.path.join(am, f)):
+            row("T8 AccountMigration's %s is in %s" % (f, am), False, "absent")
+            return
+    print("  T8 with AccountMigration %s" % (open(os.path.join(am, "COMMIT")).read().strip() if os.path.isfile(os.path.join(am, "COMMIT")) else "(commit not given)"), flush=True)
+    dump = "/tmp/zwa-dump.json"
+    sh("sudo rm -f %s; sudo install -o zwa -g sdu_zwa -m 664 '%s/sdexport' %s/zwa/bp/sdexport" % (dump, am, UROOT))
+    out = user("zwa", UROOT + "/zwa", "T8 export", ["BASIC bp sdexport", "RUN bp sdexport %s ALL" % dump])
+    row("T8a sdexport compiles in zwa and writes zwa's dump", "Compiled 1 program(s) with no errors" in out and os.path.isfile(dump), out)
+    subprocess.run(["sudo", "-u", "sdsys", "tee", SDSYS_DIR + "/bp/sdimport"], input=open(os.path.join(am, "sdimport"), "rb").read(), capture_output=True)
+    out = sdsys("T8 import", ["CREATE.ACCOUNT GROUP zwi NO.QUERY", "MODIFY.ACCOUNT zwi add zwu", "BASIC bp sdimport", "run bp sdimport zwi %s ALL" % dump])
+    rpt = sh("sudo sh -c 'cat %s/sdimport-report-zwi-*.txt'" % SDSYS_DIR)
+    cmds = sorted(set(m.group(0).strip() for m in re.finditer(r"run\.in zwi basic \S+ \S+", rpt)))
+    row("T8b sdimport runs from SDSYS into the new group account zwi, gives what it made to the account, and its report lists the run.in lines (%d)" % len(cmds),
+        "given to the account zwi" in out and len(cmds) >= 3 and os.path.isfile(GROOT + "/zwi/bp/zt1"), out[-1500:] + rpt[-800:])
+    out = sdsys("T8 compile", cmds)
+    row("T8c each listed run.in line compiles its program in zwi", out.count("Compiled 1 program(s) with no errors") >= len(cmds) > 0, out)
+    bad = sh("sudo find %s/zwi -mindepth 1 \\( ! -group sdg_zwi -o ! -perm -g+r \\) -printf '%%u:%%g %%m %%p\\n'" % GROOT).strip()
+    nw = sh("sudo find %s/zwi/bp %s/zwi/bp.out -mindepth 1 ! -perm -g+w -printf '%%u:%%g %%m %%p\\n'" % (GROOT, GROOT)).strip()
+    print("      files of zwi not in sdg_zwi or not group readable: %s" % (bad or "none"))
+    print("      programs and objects of zwi not group writable: %s" % (nw or "none"))
+    row("T8d everything imported belongs to the group account: every file in sdg_zwi and group readable, every program and object group writable",
+        bad == "" and nw == "" and os.path.isfile(GROOT + "/zwi/bp.out/zt1"), bad + " / " + nw)
+    out = user("zwu", UROOT + "/zwu", "T8 member", ["LOGTO zwi", "RUN bp zt1"])
+    row("T8e the member zwu runs an imported program in zwi", "ZT1 RAN IN zwi" in out, out)
 
 
 # ------------------------------------------------------------------ T9: run.in run as the account's identity
 # --t9 runs these rows alone on an install where a full run has already made the fixture (3 Dec 26: the helper was replaced on the clone by
 #   the committed fix of the same day, and T9 alone was run again; every other row had passed on that install).
 def t9(a0):
-    out = sdsys("T9", ["run.in zwa run bp ztos", "run.in zwa run bp ztwho", "run.in zwg run bp ztwho"])
+    out = sdsys("T9", ["run.in zwa run bp ztos", "run.in zwa run bp ztwho", "run.in zwg run bp ztwho", "run.in zwg run bp ztos"])
     row("T9a run.in zwa run bp ztos: the OS command runs, as zwa (zwa is os-on)", "ZTOS WHO=zwa" in out, out)
     row("T9b run.in zwa run bp ztwho: the program runs as zwa, in zwa", "ZTWHO=zwa ACCOUNT=zwa" in out, out)
-    row("T9c run.in zwg run bp ztwho: the program runs as sdrunin, in zwg (a group account cannot be os-on: 10105)", "ZTWHO=sdrunin ACCOUNT=zwg" in out, out)
+    row("T9c run.in zwg run bp ztwho: the program runs as sdrunin, in zwg", "ZTWHO=sdrunin ACCOUNT=zwg" in out, out)
+    row("T9e run.in zwg run bp ztos: zwg is os-on (S.325), so the OS command runs, as sdrunin", "ZTOS WHO=sdrunin" in out, out)
     a = audit_since(a0)
-    row("T9d each is audited as run as the account, with its status", a.count("as=account status=0") >= 3, a[-800:])
+    row("T9d each is audited as run as the account, with its status", a.count("as=account status=0") >= 4, a[-800:])
 
 
 def main_t9():

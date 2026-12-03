@@ -16,6 +16,8 @@
 # session in a fixture fails AFTER it (only i follows it); and i uses MODIFY.ACCOUNT through mod() exactly as g does.
 #
 # START-HISTORY:
+# 03 Dec 26 dm  S.325 (owner, "429 yes"): a GROUP account (sdg_) takes SH-ON / SH-OFF (field 7 written, the 10102 line); an OTHER account
+#               (a group that is neither sdu_ nor sdg_) is still refused with 10105; the multi row's refused word is now XFER-ON (14075).
 # 17 Nov 26 dm  S.62 (round 1 fix cycle): --only=NAME[,NAME] (the sections above; main() now runs the preparation and the controls
 #               and hands each chosen section to its own function, the code of each unchanged); section netdirs, the sd.conf
 #               parameter NETDIRS (rows N1 to N12, every row with its control, judged on the disk and the error log).
@@ -1285,10 +1287,19 @@ def sec_g():
     row("G: os-off - both no, written as the word no (an explicit decision, not a blank)",
         has(out, "^Account zzmod has SH no, OS.EXECUTE no$") and fields("zzmod") == ("no", "no"),
         "out=%r reg=%r" % (out[-2:], fields("zzmod")))
-    before = reg_read("zzgrp")
     out = mod("zzgrp", "SH-ON")
-    row("G: a GROUP account is refused (10105) and its record is not touched",
-        has(out, "^zzgrp is a group account and has no Linux user, so it has no shell to permit$") and reg_read("zzgrp") == before,
+    row("G: a GROUP account (sdg_) takes SH-ON (S.325): field 7 yes, field 8 untouched, the usual line",
+        has(out, "^Account zzgrp has SH yes, OS.EXECUTE no$") and fields("zzgrp") == ("yes", ""),
+        "out=%r reg=%r" % (out[-2:], fields("zzgrp")))
+    out = mod("zzgrp", "SH-OFF")
+    row("G: ...and SH-OFF takes it off, written as no",
+        has(out, "^Account zzgrp has SH no, OS.EXECUTE no$") and fields("zzgrp") == ("no", ""),
+        "out=%r reg=%r" % (out[-2:], fields("zzgrp")))
+    reg_write("zzoth", ["/x", "", GROUP])
+    before = reg_read("zzoth")
+    out = mod("zzoth", "OS-ON")
+    row("G: an OTHER account (group %s, neither sdu_ nor sdg_) is still refused (10105) and its record is not touched" % GROUP,
+        has(out, "^zzoth is a group account and has no Linux user, so it has no shell to permit$") and reg_read("zzoth") == before,
         "out=%r" % (out[-2:],))
     out = adm(["MODIFY.ACCOUNT"])
     row("G: the usage lists the four words", has(out, r"modify\.account <account> sh-on \| sh-off") and
@@ -1346,15 +1357,16 @@ def sec_g():
     row("G: multi - no action at all prints the usage (it used to say sdu_zzmod 'is not a valid Linux group', 10024) and changes nothing",
         has(out, r"modify\.account <account> sh-on \| sh-off") and not has(out, "valid Linux group") and fields("zzmod") == ("no", "no"),
         "out=%r reg=%r" % (out[:4], fields("zzmod")))
-    # a GROUP account is allowed the switches that need no Linux user and refused the others, one action at a time: voc-on is done, sh-on is
-    # refused (10105), and the end says so (11794) with the register showing exactly the one that was done.
+    # a GROUP account is allowed the switches its members can use and refused the ones that belong to one person, one action at a time: voc-on
+    # is done, xfer-on is refused (14075), and the end says so (11794) with the register showing exactly the one that was done.
+    reg_write("zzgrp", ["/x", "", "sdg_zzgrp"])
     grp_before = reg_read("zzgrp")
-    out = mod("zzgrp", "VOC-ON", "SH-ON")
+    out = mod("zzgrp", "VOC-ON", "XFER-ON")
     grp_after = reg_read("zzgrp")
-    row("G: multi - on a group account voc-on is done and sh-on refused (10105): the summary says which (11794) and the register shows only voc-on",
-        has(out, r"^zzgrp is a group account and has no Linux user, so it has no shell to permit$") and
-        has(out, r"^Account zzgrp: NOT every action was carried out\. Done: voc-on\. Not done: sh-on$") and
-        len(grp_after) > 9 and grp_after[9] == "yes" and (len(grp_after) < 7 or grp_after[6] == ""),
+    row("G: multi - on a group account voc-on is done and xfer-on refused (14075): the summary says which (11794) and the register shows only voc-on",
+        has(out, r"^zzgrp is not a user account, and file transfer is only for a user account") and
+        has(out, r"^Account zzgrp: NOT every action was carried out\. Done: voc-on\. Not done: xfer-on$") and
+        len(grp_after) > 9 and grp_after[9] == "yes" and (len(grp_after) < 22 or grp_after[21] == ""),
         "out=%r reg=%r (was %r)" % (out[-4:], grp_after[:11], grp_before[:11]))
     reg_write("zzgrp", ["/x", "", "sdg_zzgrp"])
     # ADD is only read for an account whose Linux group exists, so this account carries the sandbox user's own group; the refusal comes

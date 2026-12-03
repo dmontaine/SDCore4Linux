@@ -1,6 +1,19 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  A GROUP ACCOUNT MAY BE GIVEN SH-ON AND OS-ON.
+
+             What        - modify.account <group account> sh-on | sh-off | os-on | os-off is now accepted, and
+                           create.account group <name> sh-on os-on records each when it is typed.  Every member who
+                           enters the group account then has SH and OS.EXECUTE there, as their own Linux user; a
+                           program run.in runs there runs as sdrunin with the account's group and has them too.
+                           Both are off unless the administrator turns them on.
+             Why         - the owner (3 Dec 2026): a group's members must be able to run the group's programs that
+                           need OS.EXECUTE.  SD Core for Windows does the same.
+             Does NOT    - Apply to an other account, which is still refused (10105).  Give them to the
+                           administrator: SDSYS's own LOGTO into the account has neither, whatever the account says.
+                           Change any existing account: a group account has neither until it is given them.
+
 3 Dec 26  RUN.IN RUN, AND RUN.IN DEBUG, RUN THE PROGRAM AS THE ACCOUNT'S OWN USER.
 
              What        - run.in <account> run <file> <program> is new: the administrator runs one program of another

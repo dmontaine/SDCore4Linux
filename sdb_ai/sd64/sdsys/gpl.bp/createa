@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.325 (owner, 3 Dec 2026, relayed by SD Core for Windows: "429 yes"): a GROUP account (sdg_) may be given SH-ON / OS-ON, off unless asked;
+*              every member who enters it has them, as that member.  An other account is still refused (10105).
 * 19 Nov 26 dm The new account gets no example programs from here (the owner: the person loads their own with load.examples); 14185 is gone.
 * 18 Nov 26 dm S.268: the session's umask is given back after create_account (which sets 002 and left it for the rest of an SDSYS session).
 * 17 Nov 26 dm S.62 (LC3): SSH-KEY-ON, a Linux user SD makes for the account keeps key sign-in over ssh (off unless typed: the user is put in sdsshnokey); CA$SSH.KEY in
@@ -282,7 +284,7 @@ $include createacc.h
 
    case 1
     crt 'Command Syntax: create.account user <user name> {ssh | api | both | none} {ssh-key-on} {sh-on} {os-on} {voc-on} {bp-on} {dict-on} {shared-read-off} {shared-write-on} {net-on} {files-on} {files-write-on} {files-admin-on} {ai-on} {start-menu | start-terminal} {pins-on} {recovery-on} {xfer-on} {no.query}'
-    crt '                create.account group <group name> {start-menu | start-terminal} {pins-on} {no.query}'
+    crt '                create.account group <group name> {sh-on} {os-on} {start-menu | start-terminal} {pins-on} {no.query}'
     crt '                create.account other <account name> <pathname> {start-menu | start-terminal} {pins-on} {no.query}'
     crt '  A new user account starts with no ssh, no API, no shell (sh), no os.execute, and no right to change'
     crt '  the VOC (voc-on), a program file (bp-on) or a dictionary (dict-on), no files on other SD servers (net-on),'
@@ -378,8 +380,8 @@ more.args:
 
 * 13 Oct 26 dm - S.63: SH-ON and OS-ON, the Windows port's words (its CREATEA, 27 Aug 2026).  Two
 *   independent switches, so "SH-ON OS-ON" is both and neither cancels.  Off unless typed.  Matched on the
-*   token text: the parser reads a word with a dash in it as one token.  A GROUP or OTHER account given
-*   either is refused by !create_account (10105).
+*   token text: the parser reads a word with a dash in it as one token.  An OTHER account given
+*   either is refused by !create_account (10105); a GROUP account may have them (S.325, 3 Dec 26).
          case upcase(token) = 'SH-ON'
             settings<CA$OS.SH> = 1
          case upcase(token) = 'OS-ON'
