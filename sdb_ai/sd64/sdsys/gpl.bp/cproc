@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.327 (SD Core for Windows' T1415): run.in debug hands the IDE's breakpoints (/idebrk/) to the account's session through the helper's ticket
+*              and takes the lines still marked back from <account>/.idebrk.<token>, line numbers only.
 * 03 Dec 26 dm S.322 (SD Core for Windows' T0900 points 3 and 4): run.in asks for a trigger on the account's VOC before it looks the names up, and
 *              refuses a data file or dictionary with a trigger (14173) before it reads a name from it; a command not on run.in's list says 14201,
 *              which names run (11448 is kept as Solo has it).  A data file or dictionary outside the account is refused (14174) before it is opened
@@ -328,6 +330,7 @@ $include header.h
 $include parser.h
 $include int$keys.h
 $include debug.h
+$include idebrk.h      ;* 3 Dec 26, S.327: run.in debug carries the IDE's breakpoints into the account's session and back
 
 $include err.h
 $include keys.h
@@ -3628,9 +3631,49 @@ int.runin:
          unwinding = 2
          return
       end
+*     3 Dec 26 dm - S.327 (agreed with SD Core for Windows, its T1415): when the IDE armed /idebrk/ for this debug (F7 on another account's program), its
+*       source path, marked lines and run-on go to the helper, which puts them in the root-written ticket; login arms the common in the account's session from
+*       it, and that session's debugger writes the lines still marked to <account>/.idebrk.<token>, read back below as line numbers only.
+      ri.brk = '' ; ri.back = ''
+      if ri.cmd = 'debug' and ibk.mode + 0 = IBK.K.ARMED then
+         ri.bok = (ibk.path # '' and not(index(ibk.path, "'", 1)) and dcount(ibk.in, @fm) <= 20)
+         ri.bm = ''
+         for ri.bi = 1 to dcount(ibk.in, @fm)
+            ri.bn = trim(ibk.in<ri.bi>)
+            if ri.bn matches '1N0N' then
+               ri.bm := (if ri.bm = '' then '' else ',') : (ri.bn + 0)
+            end else
+               ri.bok = @false
+            end
+         next ri.bi
+         if ri.bok then
+            ri.tok = ''
+            for ri.bi = 1 to 12
+               ri.tok := char(seq('a') + rnd(26))
+            next ri.bi
+            ri.brk = " '" : ibk.path : "' '" : ri.bm : "' " : (if ibk.go = 1 then 1 else 0) : " " : ri.tok
+            ri.back = acc.rec : @ds : '.idebrk.' : ri.tok
+         end
+      end
       void kernel(K$AUDIT, 'run.in begin account=' : ri.acct : ' command=' : ri.cmd : ' ' : ri.file : ' ' : ri.prog : ' as=account')
-      os.execute "sudo -n /usr/local/sbin/sd-elevate runin-as '" : ri.acct : "' '" : acc.rec : "' '" : ri.file : "' '" : ri.prog : "' " : ri.cmd
+      os.execute "sudo -n /usr/local/sbin/sd-elevate runin-as '" : ri.acct : "' '" : acc.rec : "' '" : ri.file : "' '" : ri.prog : "' " : ri.cmd : ri.brk
       ri.status = os.error()
+      if ri.back # '' then
+         ibk.mode = IBK.K.IDLE                      ;* nothing came back: the IDE keeps its marks as they were
+         openseq ri.back readonly to ri.bf then
+            ri.bo = ''
+            loop
+               readseq ri.bl from ri.bf else exit
+               if ri.bl matches '1N0N' then ri.bo<-1> = ri.bl + 0
+            repeat
+            close ri.bf
+            ibk.out = ri.bo
+            ibk.mode = IBK.K.LIVE                   ;* the IDE takes ibk.out as the tab's marks (bk.take)
+            deleteseq ri.back else null
+         end else
+            close ri.bf                              ;* an OPENSEQ that fails keeps the lock
+         end
+      end
       void kernel(K$AUDIT, 'run.in end account=' : ri.acct : ' as=account status=' : ri.status)
       if ri.status # 0 then display sysmsg(14198, ri.acct, ri.status)   ;* run.in: the program in account %1 ended with status %2
       return

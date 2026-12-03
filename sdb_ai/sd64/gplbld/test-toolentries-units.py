@@ -7,7 +7,8 @@
   python3 .../test-toolentries-units.py --selftest --from=125     (only the mutants from M_FIELD1 on: field 1 on one record only, 3 Nov 26; T24b)
   python3 .../test-toolentries-units.py --selftest --from=96     (only the mutants from M_GLOBAL on: G, the global change, and U, its undo, 3 Nov 26; T24-T28)
 
-No sudo, no install, no sd.  Exit 0 all checks passed, 1 a check failed, 2 it could not run.  Written 3 Nov 26.
+No sudo, no install, no sd.  Exit 0 all checks passed, 1 a check failed, 2 it could not run.  Written 3 Nov 26.  3 Dec 26 (S.327): T22 lets run.in touch
+/idebrk/ only in its run/debug branch, where it carries the hand-over to the account's own process (S.322) and takes the marks back.
 
 ***WHAT THIS IS AND WHAT IT IS NOT.*** It reads sdsys/gpl.bp/tool_entries, the VOC record and the two help records as TEXT.  IT CANNOT SAY THE PAGE SHOWS THE RIGHT GATES OR THE RIGHT
 ENTRIES: that is sandbox-tool-entries.py.  What it holds is the shape the design depends on and a hand edit could break unnoticed: the page is the administrator's and asks for that
@@ -308,12 +309,16 @@ def checks(src, voc, helps):
     ck("T22 THE EDITOR'S BREAKPOINTS THROUGH run.in (S.98 H2 on a master tab): master.build's Debug arms /idebrk/ (bk.arm) after the compile worked and BEFORE it gives the terminal to "
        "`run.in <account> debug`, and takes the marks back (bk.take) after it; bk.arm names the source by what the kernel opened through the tab's pointer (FL$PATH, which the kernel "
        "makes absolute and real: fullpath in open_file), the compiler stores the source by its FL$PATH too, so the two paths are the same file's; and run.in (int.runin, "
-       "revert.account) neither deletes a common nor touches /idebrk/, so the hand-over survives the account switch (the debugger is the same process)",
+       "revert.account) deletes no common; since S.322 run.in debug runs in the account's own process, so run.in touches /idebrk/ ONLY in its run/debug branch, "
+       "where it carries the hand-over through the helper and takes the marks back (S.327)",
        0 <= at5("c.opt = ' debugging'\ngosub do.compile\nif c.ok then\ngosub bk.arm") < at5("execute 'run.in ' : in.acct : ' debug ' : in.file : ' ' : c.id trapping aborts\ngosub bk.take\ngosub retake.screen")
        and "open c.file to bk.fv then" in ibk and "ibk.path = fileinfo(bk.fv, FL$PATH) : @ds : c.id" in ibk
        and "source.path = fileinfo(src.f, fl$path) : @ds" in helps.get("__basic__", "")
        and re.search(r"^\s*fullpath\(pathname, mapped_name\);", helps.get("__opdio1__", ""), re.M) is not None
-       and len(rin) > 2000 and "revert.account:" in rin and "delete.common" not in rin and "ibk." not in rin and "idebrk" not in rin,
+       and len(rin) > 2000 and "revert.account:" in rin and "delete.common" not in rin
+       and 0 < rin.find("if ri.cmd = 'run' or ri.cmd = 'debug' then") < rin.find("if ri.cmd = 'debug' and ibk.mode + 0 = IBK.K.ARMED then")
+       and "ibk." not in (rin[:rin.find("if ri.cmd = 'run' or ri.cmd = 'debug' then")] + rin[rin.find("ri.path = ospath('', os$cwd)"):])
+       and rin.find("ri.path = ospath('', os$cwd)") > rin.find("ibk.mode = IBK.K.LIVE"),
        "imb %d ibk %d rin %d" % (len(imb), len(ibk), len(rin)))
     sw = "\n".join(s for n, s in section(lines, "sweep.pointers:", "drop.pointer:"))
     ck("T17 a pointer left by a session killed inside the IDE is swept when the page starts: right after the start's audit line, before anything is read, only names that begin "

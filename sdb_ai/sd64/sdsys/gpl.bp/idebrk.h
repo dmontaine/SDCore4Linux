@@ -5,6 +5,7 @@
 *
 * START-HISTORY:
 * 1 Nov 26 dm  New.
+* 3 Dec 26 dm  S.327: ibk.back, for run.in debug (a process of its own since S.322).  Agreed with SD Core for Windows (its T1415).
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -20,9 +21,12 @@
 *     ibk.out    the lines that have a breakpoint now, written back by the debugger after every command and when it ends the program
 *     ibk.bad    the lines of ibk.in the debugger did not set (no statement begins there, or past the 20 a program can have)
 *     ibk.alt    1 while the debugger holds the terminal's alternate screen (so the IDE can give it back if the debugger dies)
+*     ibk.back   '' in the IDE's own process.  In the session run.in debug starts as the account (3 Dec 26, S.327), the file the debugger writes ibk.out to, one line
+*                number per line, for run.in in the administrator's session to read back when that session ends: <the account's directory>/.idebrk.<token>
 *
 *   Nothing here is read for any other purpose: the debugger compares ibk.path with the source path of the program it stops in, and the IDE and the debugger
-*   take no file, no program name and no command from it.  The common lives and dies with the process.
+*   take no file, no program name and no command from it.  The common lives and dies with the process: run.in debug carries ibk.path, ibk.in and ibk.go
+*   into the account's session in the root-written ticket (login arms the common there), and brings ibk.out back through ibk.back, as line numbers only.
 *
 *   Every read of ibk.mode is ibk.mode + 0 (a common block starts as 0, and BASIC does not short-circuit AND and OR).  No constant here spells a variable of the common in
 *   another case (SD BASIC folds case in names: a constant IBK.MODE and ibk.mode would be one variable).
@@ -41,6 +45,7 @@ $define IBK.K.LIVE      2
                    ibk.go,
                    ibk.out,
                    ibk.bad,
-                   ibk.alt
+                   ibk.alt,
+                   ibk.back
 
 * END-CODE

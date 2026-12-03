@@ -1,6 +1,17 @@
 After LC2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  THE IDE'S BREAKPOINTS REACH RUN.IN DEBUG AGAIN.
+
+             What        - Debugging another account's program from the IDE (F7 on a program opened from tool.entries)
+                           hands the lines marked in the editor's gutter to the debugger, and the lines still marked when
+                           it ends come back to the tab.  Since run.in debug runs in a session of the account's own (see
+                           below), they did not: the debugger stopped at the first line and the marks were not returned.
+             Why         - A feature of 2.0-0 that the change to run.in debug broke.  SD Core for Windows agreed the way it
+                           is carried.
+             Does NOT    - Pass anything but the program's source path, line numbers and whether to run on to the first
+                           mark; the lines that come back are taken as line numbers only.
+
 3 Dec 26  A GROUP ACCOUNT MAY BE GIVEN SH-ON AND OS-ON.
 
              What        - modify.account <group account> sh-on | sh-off | os-on | os-off is now accepted, and

@@ -21,6 +21,7 @@
 #               the accounts root), writes the ticket and starts the sandbox's sd -A<account> "RUN|DEBUG file prog" in that directory
 #               as a plain session (no SDTEST_ADMIN).  login's ticket directory /run/sd-runin (root's) is the sandbox's /tmp/sdrt<n>,
 #               the same depth.  "sudo -n ... sd-elevate runin-as" points at the shim; the other "sudo -n" call sites are unchanged.
+#               S.327 (same day): debug's four hand-over words become ticket lines 3-6, as the real helper writes them.
 # END-HISTORY
 #
 # WHAT IT CHANGES, IN THE COPY ONLY (each must match exactly once, or it refuses):
@@ -87,6 +88,12 @@ if [[ $verb == runin-as ]]; then
   install -d -m 0700 %(tkdir)s || die "could not make %(tkdir)s"
   tk=$(mktemp %(tkdir)s/t.XXXXXXXXXX) || die "could not make a ticket"
   printf '%%s\n%%s\n' "$acct" "$v $file $prog" > "$tk"
+  # S.327: debug's breakpoint hand-over (source path, lines, run-on, token) as lines 3-6, checked as the real helper checks them
+  if [[ -n ${10:-} ]]; then
+    [[ $mode == debug && ${7} == "$real"/* && ${7} != *..* && ${8} =~ ^([0-9]{1,6}(,[0-9]{1,6}){0,19})?$ && ( ${9} == 0 || ${9} == 1 ) && ${10} =~ ^[a-z]{12}$ ]] \
+      || { rm -f -- "$tk"; die "runin-as: the breakpoint hand-over is not one it takes"; }
+    printf '%%s\n%%s\n%%s\n%%s\n' "$7" "$8" "$9" "${10}" >> "$tk"
+  fi
   cd -- "$real" || die "could not enter $real"
   rc=0
   # SD_SESSION marks a running SD (sd.c refuses to nest); the real helper's env -i clears it with the rest, this keeps SD_CONFIG for the sandbox

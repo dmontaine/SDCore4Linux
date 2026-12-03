@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 3 Dec 26 dm  S.327: in the session run.in debug starts as the account, ibk.sync also writes the lines that have a breakpoint to ibk.back (idebrk.h),
+*               which run.in reads back in the administrator's session; the IDE's own process leaves ibk.back empty.
 * 14 Nov 26 dm  Compiler warnings: removed the three unused assignments to var.flags; kept au.pos (LOCATE needs its SETTING variable); removed
 *               return.key, a query nothing read (test-dbgdisplay-units.py anchors on the phantom line now).
 * 9 Nov 26 dm  S.186 (the owner: "QM compatibility is not a focus, consistency within SD is"): in the full screen F2 is Find an action (dbg.find, the
@@ -2740,6 +2742,18 @@ ibk.sync:
             end
          next ib.i
          ibk.out = ib.o
+*        3 Dec 26 (S.327): in the session run.in debug started as the account, the same lines go to the file run.in reads back (idebrk.h), one per line
+         if ibk.back # '' then
+            ib.ok = @true
+            openseq ibk.back overwrite to ib.f else ib.ok = (status() = 0)     ;* ELSE for a file that did not exist (it is then made); a status is a failure
+            if ib.ok then
+               for ib.i = 1 to dcount(ib.o, @fm)
+                  writeseq ib.o<ib.i> to ib.f else null
+               next ib.i
+               weofseq ib.f
+            end
+            close ib.f
+         end
       end
    end
    return

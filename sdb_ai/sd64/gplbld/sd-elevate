@@ -3,6 +3,8 @@
 # sd-elevate - the single privileged helper for SD Core for Linux.
 #
 # START-HISTORY:
+# 3 Dec 26 dm - S.327 (agreed with SD Core for Windows, its T1415): runin-as ... debug takes four more words, the IDE's hand-over (source path inside the
+#               account, the marked lines as ascending numbers, run-on 0 or 1, a 12-letter token), checked here and written as lines 3-6 of the ticket.
 # 3 Dec 26 dm - S.322 (account-work-spec P2, P3; the owner, 2 Dec 2026: "It is critical that sdsys be able to run programs as other users"): runin-as
 #                ACCOUNT PATH FILE PROGRAM run|debug, sdsys only, starts `sd -A<account> "RUN|DEBUG <file> <program>"` in the account's directory
 #                through setpriv as the account's own user (a user account) or as the installer's no-login sdrunin with only the account's group and
@@ -258,7 +260,7 @@ sd-elevate - SD Core's privileged helper.  Invoked through sudo by SD.
   sd-elevate [--dry-run] sdsys-session
                                   (a listed user's ssh login from this computer becomes sd as the sdsys user; no argument, the
                                   caller is from sudo and the facts from the operating system)
-  sd-elevate [--dry-run] runin-as <account> <account directory> <file> <program> run | debug
+  sd-elevate [--dry-run] runin-as <account> <account directory> <file> <program> run | debug [<source path> <lines> 0|1 <token>]
                                   (the administrator's run.in run / debug: sd runs that one program in the account as the
                                   account's own Linux user, or for a group account as sdrunin with the account's group; sdsys only)
   sd-elevate [--dry-run] cred-own query | verify | set   (the caller's own SD
@@ -1069,8 +1071,8 @@ sdsys_session() {
 #   The new process is `sd -A<account> "RUN <file> <program>"` (or DEBUG) in the account's directory, with an empty environment but TERM,
 #   HOME, USER, LOGNAME and PATH, through setpriv: no shell between.  It inherits the caller's terminal, so its output and the debugger
 #   are SDSYS's screen, and the helper ends when it ends.  Nothing else is passed: the sentence is built here from the checked words.
-runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
-  local acct=$1 path=$2 file=$3 prog=$4 mode=$5 real root rel user group sp t verb suid sdsys_uid_v tk rc
+runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE [SRCPATH LINES GO TOKEN]
+  local acct=$1 path=$2 file=$3 prog=$4 mode=$5 bsrc=${6:-} blines=${7:-} bgo=${8:-} btok=${9:-} real root rel user group sp t verb suid sdsys_uid_v tk rc n last
   local -a gopts
   require_name "account" "$acct"
   [[ $acct != sdsys ]] || die "runin-as: sdsys is not run as another account"
@@ -1089,6 +1091,20 @@ runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
   fi
   resolve_in_accounts_root "$path"
   rel=${real#"$root"/}
+  # 3 Dec 26 (S.327): the IDE's hand-over for debug.  The source path must lie inside this account's directory (as text: the program was compiled from
+  # there), the lines are ascending whole numbers (20 at most, the debugger's limit), run-on is 0 or 1, the token names <account>/.idebrk.<token>.
+  if [[ -n $btok ]]; then
+    [[ $mode == debug ]] || die "runin-as: a breakpoint hand-over is for debug only"
+    [[ $bsrc == "$real"/* && $bsrc =~ ^/[A-Za-z0-9._/$%#\&+=,-]{1,4000}$ && $bsrc != *..* ]] || die "runin-as: the source path is not one inside $real"
+    [[ $blines =~ ^([0-9]{1,6}(,[0-9]{1,6}){0,19})?$ ]] || die "runin-as: the breakpoint lines are not a list of numbers"
+    last=0
+    for n in ${blines//,/ }; do
+      (( 10#$n > last )) || die "runin-as: the breakpoint lines are not ascending"
+      last=$(( 10#$n ))
+    done
+    [[ $bgo == 0 || $bgo == 1 ]] || die "runin-as: run-on is 0 or 1, not '$bgo'"
+    [[ $btok =~ ^[a-z]{12}$ ]] || die "runin-as: the token is not twelve letters"
+  fi
   case $rel in
     "user_accounts/$acct")
       require_sd_user "$acct"
@@ -1131,6 +1147,7 @@ runin_as() {   # runin_as ACCOUNT PATH FILE PROGRAM MODE
   tk=$(mktemp /run/sd-runin/t.XXXXXXXXXX) || die "could not make a ticket in /run/sd-runin: nothing was started"
   chmod 0644 "$tk"
   printf '%s\n%s\n' "$acct" "$verb $file $prog" > "$tk"
+  [[ -z $btok ]] || printf '%s\n%s\n%s\n%s\n' "$bsrc" "$blines" "$bgo" "$btok" >> "$tk"     # S.327: lines 3-6, the IDE's hand-over
   cmd=("${cmd[0]}" "${cmd[1]}" "SD_RUNIN_TICKET=$tk" "${cmd[@]:2}")   # after "env -i": env's own option first (3 Dec 26: put before it, env ran "-i")
   logger -t sd-elevate "runin-as: $acct $mode $file $prog as $user:$group" 2>/dev/null || true
   rc=0
@@ -3291,8 +3308,8 @@ case $verb in
     ;;
 
   runin-as)
-    [[ $# -eq 5 ]] || die "runin-as needs <account> <account directory> <file> <program> run|debug"
-    runin_as "$1" "$2" "$3" "$4" "$5"
+    [[ $# -eq 5 || ( $# -eq 9 && $5 == debug ) ]] || die "runin-as needs <account> <account directory> <file> <program> run|debug (debug may add <source path> <lines> 0|1 <token>)"
+    runin_as "$@"
     ;;
 
   *)
