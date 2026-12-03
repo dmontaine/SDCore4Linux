@@ -10,6 +10,8 @@
 #   /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/regress.sh --tree DIR          the suites of the sd64 tree DIR, in that tree
 #   /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/regress.sh --free              the gplbld/test-*.py free checks too, FIRST; a failure stops the run
 #                                                                       before the suites, as stale-expect.py does (--keep-going runs them anyway)
+#   /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/regress.sh --free --no-suites  the free checks ONLY.  --free alone runs the WHOLE
+#                                                                       set after them (3 Dec 2026: started unasked, as "the free checks")
 #   /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/regress.sh --list              print the suites and stop
 #   /home/don/SDCoreProject/SDCore4Linux/sdb_ai/sd64/gplbld/regress.sh --changed --snapshot --jobs 8   THE RUN TO USE: only the suites the changed
 #                                                                       files need (gplbld/regress-map.txt), and the free checks; --since REF for a range
