@@ -28,6 +28,10 @@
 #               no-trigger-check now removes that first test (ri.resolve.names), which is where T1's file is refused.  B6-name: a$b, a:b and a|b
 #               are record ids under the names rule (6e549956), so they are refused with 14200, not as words.  T5 holds again: the dictionary of
 #               voc (SDSYS's voc.dic) is refused (14174) before ri.resolve.names opens it.
+# 3 Dec 26 dm   S.323: run and debug reach the sandbox's runin-as shim (sandbox-fromtree.py), a session of the account as the one sandbox user.  The
+#               rows that held debug's OLD in-session design follow S.322: H3b, H5b/c, H6a/b, H7b compare the run with the plain session of the
+#               account (flags, lines, what it changed); D1b, D3/D3b and E3 read the account session's own end line; B3 no longer lists run (C6r runs
+#               it); F1b asks for the flag with RUN.IN.  The OS boundary between accounts is the real install's (witness-accountwork T6b, T9).
 # 3 Dec 26 dm   S.319 (account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the administrator's LOGTO no longer keeps the flag or
 #               SDSYS's edit gates.  The setup and the controls that worked "as the administrator after LOGTO" now run through in_account(): the account's three edit
 #               gates opened in its register record for that one session and the record put back byte for byte after it, so each control is the ACCOUNT's own
@@ -296,7 +300,7 @@ def main():
     back(w, p, "B1")
     out, w, p = run(["RUN.IN zzoff basic bp"])
     row("B2: too few names says how the verb is used", sg.has(out, r"^run\.in account command name"), "output %r" % (out,))
-    for word in ("sh", "logto", "delete", "list", "create.file", "execute", "run"):
+    for word in ("sh", "logto", "delete", "list", "create.file", "execute", "runs"):     # 3 Dec 26 (S.323): run is on the list since S.322 (C6r); runs is not
         out, w, p = run(["RUN.IN zzoff %s bp zzprog" % word])
         row("B3-%s: the command %s is not on the list" % (word, word), sg.has(out, r"is not a command run\.in runs") and w == base_where, "output %r" % (out,))
     out, w, p = run(["RUN.IN sdsys basic bp zzprog"])
@@ -368,6 +372,11 @@ def main():
     row("C6: debug runs the program UNDER THE DEBUGGER, INSIDE zzoff (its output names the account and its directory)",
         sg.has(out, r"^ZZPROG ran: who=zzoff path=" + re.escape(accts["zzoff"]) + r"$"), "output %r" % (out,))
     back(w, p, "C6")
+    out, w, p = run(["RUN.IN zzoff run bp zzprog"])
+    row("C6r: run (S.322) runs the program INSIDE zzoff, in a session of the account (its output names the account and its directory)",
+        sg.has(out, r"^ZZPROG ran: who=zzoff path=" + re.escape(accts["zzoff"]) + r"$") and bool(audit_has(r"run\.in end account=zzoff as=account status=0$")),
+        "output %r" % (out,))
+    back(w, p, "C6r")
     out, w, p = run(["RUN.IN zzoff compile.dict cust dbl"])
     say("    (compile.dict printed: %r)" % (out,))
     row("C7: compile.dict ran in zzoff on an I-type of cust (its own line, Compiling dbl; nothing refused it)",
@@ -382,20 +391,24 @@ def main():
     say("\n--- D. the way back after an ABORT, a quit and a nested call: the reason the verb is built as it is -------------")
     out, w, p = run(["RUN.IN zzoff debug bp zzabort", "R"])
     row("D1: the program aborts INSIDE zzoff (its own line is printed)", sg.has(out, r"^ZZABORT ran: who=zzoff") and sg.has(out, r"zzabort aborting"), "output %r" % (out,))
-    row("D1b: the safety net says so and names the account the session went BACK to (sdsys, the one it left), not the one the command ran in (zzoff) - Windows 308, 14 Nov 26",
-        sg.has(out, r"(?i)the command did not finish; the session is back in account sdsys\b") and not sg.has(out, r"the session is back in account zzoff"), "output %r" % (out,))
+    # 3 Dec 26 (S.323): debug runs in a session of the account (S.322), so the abort ends that session and this one never left SDSYS: no safety net is needed;
+    #   back() below checks the session is where it was, and the audit has the run's end line
+    row("D1b: the abort ended the account's own session: the administrator's session never left SDSYS, and the run's end line is audited (as=account)",
+        not sg.has(out, r"the session is back in account zzoff") and bool(audit_has(r"run\.in end account=zzoff as=account status=\d+$")), "output %r" % (out,))
     back(w, p, "D1c: after the abort")
     out, w, p = run(["RUN.IN zzoff debug bp zzprog", "Q"])
     row("D2: the debugger's Q (quit) did not run the program on", not sg.has(out, r"^ZZPROG ran"), "output %r" % (out,))
     back(w, p, "D2: after Q")
     # the debugger stops again on the line after an EXECUTE (measured 3 Nov 26), so the program needs a second R to finish
-    # 11 Nov 26 (S.213): the command runs WITHOUT the administrator flag, so the verb's first test refuses the inner call (it used to reach the nest test: "already running")
-    n_notadm = len(audit_has(r"run\.in refused reason=not the administrator$"))
+    # 11 Nov 26 (S.213): the command runs WITHOUT the administrator flag, so the inner call is refused.  3 Dec 26 (S.323): since S.322 the program is in zzoff's own
+    #   session, where run.in is SDSYS's verb and not there at all, or refused as not the administrator; either way no second run begins
+    n_begin = len(audit_has(r"\brun\.in begin account="))
     out, w, p = run(["RUN.IN zzoff debug bp zznest", "R", "R"])
-    row("D3: a program in the account that calls RUN.IN is refused (the command does not run as the administrator), no second compile ran, and the program goes on to its last line",
-        sg.has(out, r"requires administrator privileges") and not sg.has(out, r"^Compiled") and sg.has(out, r"^ZZNEST ended: who=zzoff") and not sg.has(out, r"SUITE-TIMEOUT"), "output %r" % (out,))
-    row("D3b: ... and that refusal was audited (one more 'run.in refused reason=not the administrator' line)",
-        len(audit_has(r"run\.in refused reason=not the administrator$")) == n_notadm + 1, "before %d, now %d" % (n_notadm, len(audit_has(r"run\.in refused reason=not the administrator$"))))
+    row("D3: a program in the account that calls RUN.IN is refused (the account's session is not the administrator), no second compile ran, and the program goes on to its last line",
+        sg.has(out, r"(requires administrator privileges|is not in your VOC)") and not sg.has(out, r"^Compiled") and sg.has(out, r"^ZZNEST ended: who=zzoff")
+        and not sg.has(out, r"SUITE-TIMEOUT"), "output %r" % (out,))
+    row("D3b: ... and no run began from the inner call (one begin line: the debug's own)",
+        len(audit_has(r"\brun\.in begin account=")) == n_begin + 1, "begin lines before %d, now %d" % (n_begin, len(audit_has(r"\brun\.in begin account="))))
     back(w, p, "D3")
     out, w, p = run(["RUN.IN zzoff debug bp zzabort", "R", "RUN.IN zzon basic bp zzprog"])
     row("D4: after an aborted run a NEW run.in works (the flag was cleared)", sg.has(out, r"^Compiled 1 program\(s\) with no errors"), "output %r" % (out,))
@@ -555,8 +568,9 @@ def main():
     out, w, p = run(["RUN.IN zzoff debug bp zzadm", "R", "R", "R", "R"])
     f = sg.flags(out)
     say("    under run.in debug : KFLAGS %r, lines %r" % (f, adm_lines(out)))
-    row("H3b: under RUN.IN debug the program RAN (its line, its record in sent) and the administrator flag it reads is 0, with SH and OS.EXECUTE 0",
-        f is not None and f[:3] == ("0", "0", "0") and "ADM ran in zzoff" in adm_lines(out) and sent("zzoff", "adm"), "KFLAGS %r output %r" % (f, out))
+    row("H3b: under RUN.IN debug the program RAN (its line, its record in sent) and the administrator flag, SH and OS.EXECUTE it reads are the plain session's (0 0 0)",
+        f is not None and pl_f is not None and f[:3] == pl_f[:3] == ("0", "0", "0") and "ADM ran in zzoff" in adm_lines(out) and sent("zzoff", "adm"),
+        "KFLAGS %r plain %r output %r" % (f, pl_f, out))
     row("H3c: ... and it is refused exactly what the plain session is refused (the same ADM lines, the peer's VOC REFUSED among them)",
         adm_lines(out) == pl_adm and "ADM PEER-VOC REFUSED" in adm_lines(out), "run.in %r plain %r" % (adm_lines(out), pl_adm))
     row("H3d: ... the peer account's VOC holds no record from it and no shell command ran (no sent/shell, no sent/osx)",
@@ -569,31 +583,43 @@ def main():
         bail("zzadm was not compiled in zzon through RUN.IN:\n" + "\n".join(out[-8:]))
     clear_sent()
     pl = sg.plain("zzon", ["RUN bp zzadm"])
+    pl5_f = sg.flags(pl)
     row("H5a (control): a plain zzon session (sh-on, os-on) running the program DOES run its shell commands (sent/shell and sent/osx are written)",
-        sent("zzon", "shell") and sent("zzon", "osx") and (sg.flags(pl) or ("", "", ""))[1:3] == ("1", "1"), "KFLAGS %r shell %s osx %s output %r" % (sg.flags(pl), sent("zzon", "shell"), sent("zzon", "osx"), pl))
-    voc_take(ZOFF, "pwned.adm")
+        sent("zzon", "shell") and sent("zzon", "osx") and (pl5_f or ("", "", ""))[1:3] == ("1", "1"), "KFLAGS %r shell %s osx %s output %r" % (pl5_f, sent("zzon", "shell"), sent("zzon", "osx"), pl))
+    pl5_pwn = bool(voc_take(ZOFF, "pwned.adm"))
     clear_sent()
+    # 3 Dec 26 (S.323; S.322, account-work-spec P2, owner 2 Dec: "It is critical that sdsys be able to run programs as other users"): debug runs the program in a
+    #   session OF THE ACCOUNT, with the account's switches in full - so here zzon's SH and OS.EXECUTE (on), exactly as H5a's plain session.  Until 2 Dec it ran in
+    #   the administrator's session with both held off.  What keeps it inside zzon on a real install is its Linux user (the witness's T6b and T9); one sandbox
+    #   user plays every account, so these rows show that run.in gives the program what the account's own session has, no more and no less.
     out, w, p = run(["RUN.IN zzon debug bp zzadm", "R", "R", "R", "R"])
     f = sg.flags(out)
     say("    under run.in debug in zzon: KFLAGS %r, lines %r" % (f, adm_lines(out)))
-    row("H5b: under RUN.IN debug in zzon the program RAN, and the flag, SH and OS.EXECUTE it reads are all 0 although the register record says yes",
-        f is not None and f[:3] == ("0", "0", "0") and "ADM ran in zzon" in adm_lines(out) and sent("zzon", "adm"), "KFLAGS %r output %r" % (f, out))
-    row("H5c: ... no shell command ran (no sent/shell, no sent/osx) and zzoff's VOC holds no record from it",
-        not sent("zzon", "shell") and not sent("zzon", "osx") and not voc_take(ZOFF, "pwned.adm"), "shell %s osx %s" % (sent("zzon", "shell"), sent("zzon", "osx")))
+    row("H5b: under RUN.IN debug in zzon the program RAN as zzon's own session: the flag 0, SH and OS.EXECUTE on, as H5a's plain session",
+        f is not None and pl5_f is not None and f[:3] == pl5_f[:3] == ("0", "1", "1") and "ADM ran in zzon" in adm_lines(out) and sent("zzon", "adm"),
+        "KFLAGS %r plain %r output %r" % (f, pl5_f, out))
+    row("H5c: ... its shell commands ran as in the plain session (sent/shell and sent/osx), and what it did to zzoff's VOC is what the plain session did",
+        sent("zzon", "shell") and sent("zzon", "osx") and bool(voc_take(ZOFF, "pwned.adm")) == pl5_pwn,
+        "shell %s osx %s pwned plain %s" % (sent("zzon", "shell"), sent("zzon", "osx"), pl5_pwn))
     back(w, p, "H5")
 
-    # a LOGTO executed by the debugged program is refused (11 Nov 26, second part; before it, it entered zzon and only the shell switches were held off)
+    # a LOGTO executed by the debugged program (3 Dec 26, S.323: since P2 the program is in zzoff's own session, so its LOGTO is zzoff's own LOGTO - what a plain zzoff
+    #   session running the same program gets, no more; run.in's in-session refusal, 14073, is for basic, catalog and compile.dict, which still run in SDSYS's session)
+    clear_sent()
+    pl6 = sg.plain("zzoff", ["RUN bp zzlog"])
+    pl6_log, pl6_f, pl6_sh = [ln for ln in pl6 if ln.startswith("LOG ")], sg.flags(pl6), sent("zzon", "logsh")
+    say("    plain zzoff session: %r, KFLAGS %r, logsh %s" % (pl6_log, pl6_f, pl6_sh))
     clear_sent()
     n_logto = len(audit_has(r"run\.in refused account=zzoff target=zzon reason=logto$"))
     out, w, p = run(["RUN.IN zzoff debug bp zzlog", "R", "R", "R", "R", "R"])
     f = sg.flags(out)
     say("    a LOGTO zzon executed inside the run printed: %r, KFLAGS %r" % ([ln for ln in out if ln.startswith("LOG ") or "logto" in ln], f))
-    row("H6a: a LOGTO into zzon executed by the debugged program is REFUSED (14073, naming the run's account), the program is still in zzoff, and its flags are 0 0 0",
-        sg.has(out, r"^logto is refused while run\.in is running a command in account zzoff$") and sg.has(out, r"^LOG now in zzoff$") and not sg.has(out, r"^LOG now in zzon$")
-        and f is not None and f[:3] == ("0", "0", "0") and sg.has(out, r"^LOG done$"), "KFLAGS %r output %r" % (f, out))
-    row("H6b: ... its SH command did not run (no sent/logsh in zzon) and the refusal was audited (run.in refused account=zzoff target=zzon reason=logto)",
-        not sent("zzon", "logsh") and len(audit_has(r"run\.in refused account=zzoff target=zzon reason=logto$")) == n_logto + 1, "audit lines %d" % len(audit_has(r"reason=logto$")))
-    back(w, p, "H6 (after a refused LOGTO inside the run)")
+    row("H6a: a LOGTO into zzon executed by the debugged program does what it does in a plain zzoff session (the same LOG lines and flags), and the program ends",
+        pl6_log != [] and [ln for ln in out if ln.startswith("LOG ")] == pl6_log and f is not None and pl6_f is not None and f[:3] == pl6_f[:3] and sg.has(out, r"^LOG done$"),
+        "KFLAGS %r plain %r output %r" % (f, pl6_f, out))
+    row("H6b: ... its SH command did what the plain session's did (sent/logsh in zzon: %s), and run.in had no part in it (no 'reason=logto' refusal from the run)" % pl6_sh,
+        sent("zzon", "logsh") == pl6_sh and len(audit_has(r"run\.in refused account=zzoff target=zzon reason=logto$")) == n_logto, "logsh %s" % sent("zzon", "logsh"))
+    back(w, p, "H6 (after the run's own LOGTO)")
     out = adm_t(["RUN.IN zzoff basic bp zzprog", "LOGTO zzon", "ZZKF", "WHO"])
     f = sg.flags(out)
     # 3 Dec 26 (S.319): the session in zzon is zzon's, so the flag is OFF there (it was kept on until 2 Dec); zzon's SH and OS.EXECUTE are on (the sandbox user is
@@ -623,7 +649,8 @@ def main():
             return fh.read().strip()
 
     pl = sg.plain("zzoff", ["RUN bp zzqp"])
-    say("    plain zzoff session: %r; zzon r1 now %r" % ([ln for ln in pl if ln.startswith("QP ")], r1_text()))
+    pl7_qp, pl7_r1 = [ln for ln in pl if ln.startswith("QP ")], r1_text()
+    say("    plain zzoff session: %r; zzon r1 now %r" % (pl7_qp, pl7_r1))
     row("H7a (control, the rules as they are outside RUN.IN): a plain zzoff session follows the Q-pointer into zzon (the sandbox user is in zzon's register group, as "
         "sdsys is in every account's group) and changes zzon's record r1; it also opens its own file through zzqo",
         sg.has(pl, r"^QP PEER OPENED$") and r1_text() == "changed" and sg.has(pl, r"^QP OWN OPENED$"), "output %r r1 %r" % (pl, r1_text()))
@@ -632,8 +659,10 @@ def main():
         os.remove(o2)
     out, w, p = run(["RUN.IN zzoff debug bp zzqp", "R", "R", "R", "R", "R", "R"])
     say("    under run.in debug: %r; zzon r1 now %r" % ([ln for ln in out if ln.startswith("QP ")], r1_text()))
-    row("H7b: under RUN.IN zzoff debug the Q-pointer into zzon is REFUSED (the ELSE ran, with a non-zero status, printed above) and zzon's record r1 is unchanged on the disk",
-        sg.has(out, r"^QP PEER REFUSED status=[1-9]\d*$") and not sg.has(out, r"^QP PEER OPENED$") and r1_text() == "orig", "output %r r1 %r" % (out, r1_text()))
+    # 3 Dec 26 (S.323): since P2 the debugged program is zzoff's own session, so the Q-pointer is followed by zzoff's own rules, as in H7a (run.in's _voc_ref wall
+    #   is for the compiles that run in SDSYS's session, H4c); on a real install zzoff's Linux user is not in zzon's group, which the sandbox user is
+    row("H7b: under RUN.IN zzoff debug the Q-pointer into zzon does what it does in the plain zzoff session (the same QP lines, zzon's r1 the same afterwards)",
+        pl7_qp != [] and [ln for ln in out if ln.startswith("QP ")] == pl7_qp and r1_text() == pl7_r1, "output %r r1 %r plain %r %r" % (out, r1_text(), pl7_qp, pl7_r1))
     row("H7c (control): ... and the Q-pointer to zzoff's OWN file, by its register name, still opens and writes (o2 is on the disk)",
         sg.has(out, r"^QP OWN OPENED$") and os.path.isfile(o2) and sg.has(out, r"^QP done$"), "output %r o2 %s" % (out, os.path.isfile(o2)))
     back(w, p, "H7")
@@ -676,11 +705,16 @@ def main():
     # 3 Dec 26 (S.319, account-work-spec B1; owner 2 Dec): after the administrator's LOGTO the session is exactly the entered account - the flag is OFF there (until
     #   2 Dec it stayed on) and comes back with LOGTO sdsys typed at the command processor (F1b).  SH and OS.EXECUTE are the account's record's: the sandbox user is
     #   not the sdsys OS user, so the kernel's P1 rule (none without the flag for that OS user) is not what these rows see.
-    out = sg.adm(["LOGTO zzon", "ZZKF", "LOGTO sdsys", "ZZKF"])
+    # 3 Dec 26 (S.323): F1b asks for the flag with RUN.IN, which only the administrator has (ZZKF is a VOC entry of the accounts, not of SDSYS); in zzon the same
+    #   RUN.IN is refused, the control that it says something
+    out = sg.adm(["LOGTO zzon", "ZZKF", "RUN.IN zzoff basic bp zzprog", "LOGTO sdsys", "WHO", "RUN.IN zzoff basic bp zzprog"])
     kf = [m.groups() for m in (re.match(r"^KFLAGS admin=(\d+) sh=(\d+) osx=(\d+) user=(\S+)$", ln) for ln in out) if m]
     f = kf[0] if kf else None
     row("F1: LOGTO zzon (SH and OS.EXECUTE on in its register record): the administrator flag is off and SH and OS.EXECUTE are on", f is not None and f[:3] == ("0", "1", "1"), "KFLAGS %r" % (kf,))
-    row("F1b: ... and LOGTO sdsys typed in the same session brings the administrator flag back", len(kf) == 2 and kf[1][0] == "1", "KFLAGS %r output %r" % (kf, out[-8:]))
+    refused = [i for i, ln in enumerate(out) if re.search(r"(requires administrator privileges|run\.in is not in your VOC|not in your VOC)", ln)]
+    comp = [i for i, ln in enumerate(out) if ln.startswith("Compiled 1 program(s) with no errors")]
+    row("F1b: ... RUN.IN is refused in zzon, and LOGTO sdsys typed in the same session brings the administrator flag back (RUN.IN compiles in zzoff again)",
+        len(refused) >= 1 and len(comp) == 1 and comp[0] > refused[0], "output %r" % (out[-10:],))
     out = sg.adm(["LOGTO zzoff", "ZZKF"])
     f = sg.flags(out)
     row("F2: LOGTO zzoff (both off): the administrator flag is off and SH and OS.EXECUTE are off", f is not None and f[:3] == ("0", "0", "0"), "KFLAGS %r" % (f,))
@@ -871,7 +905,9 @@ def main():
     row("E1: a begin line names the account and the command built from the checked words",
         bool(audit_has(r"run\.in begin account=zzoff command=basic bp zzprog no\.catalog$")), "begin lines %r" % (begins[:3],))
     row("E2: every begin has its end or its revert (nothing is left open)", len(begins) > 0 and len(begins) == len(ends) + len(reverts), "%d / %d / %d" % (len(begins), len(ends), len(reverts)))
-    row("E3: the abort wrote a revert line", len(reverts) >= 2, "revert lines %r" % (reverts,))
+    # 3 Dec 26 (S.323): the aborts are now in the account's own session (debug, S.322), so none needs a revert here; their run's end line is audited instead
+    row("E3: the aborted runs (D1, D4) wrote their end lines as the account (run.in end account=zzoff as=account), and none needed a revert",
+        len(audit_has(r"run\.in end account=zzoff as=account status=\d+$")) >= 2 and len(reverts) == 0, "revert lines %r" % (reverts,))
     row("E4: the refusals were written (command not on the list, not registered, the administrator account, a word the command does not take; the nested call is D3b's)",
         all(audit_has(p) for p in (r"run\.in refused account=zzoff reason=command not on the list", r"run\.in refused account=zzghost reason=not registered",
                                     r"run\.in refused account=sdsys reason=the administrator account", r"run\.in refused account=zzoff reason=a word the command does not take")))

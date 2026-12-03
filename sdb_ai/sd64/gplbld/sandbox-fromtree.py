@@ -16,6 +16,11 @@
 #               (sd -i, SECOND.COMPILE, write_install_dicts, THIRD.COMPILE) on a
 #               copy of the tree.  Its first real use found the bootstrap break
 #               S.50's LOGIN change caused - and that sd exited 0 through it.
+# 03 Dec 26 dm  S.323: the shim has runin-as (run.in run / debug as the account, S.322).  One Linux user cannot become another, so it
+#               checks what the real helper checks (the names, the mode, not sdsys, the path is the account's own directory under
+#               the accounts root), writes the ticket and starts the sandbox's sd -A<account> "RUN|DEBUG file prog" in that directory
+#               as a plain session (no SDTEST_ADMIN).  login's ticket directory /run/sd-runin (root's) is the sandbox's /tmp/sdrt<n>,
+#               the same depth.  "sudo -n ... sd-elevate runin-as" points at the shim; the other "sudo -n" call sites are unchanged.
 # END-HISTORY
 #
 # WHAT IT CHANGES, IN THE COPY ONLY (each must match exactly once, or it refuses):
@@ -47,6 +52,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SD64 = os.path.dirname(HERE)
@@ -57,6 +63,7 @@ _spec.loader.exec_module(sbx)
 UID = os.getuid()
 USER = getpass.getuser()
 ELEVATE = "sudo /usr/local/sbin/sd-elevate"
+RUNIN_AS = "sudo -n /usr/local/sbin/sd-elevate runin-as"     # S.323: cproc's run.in run / debug
 
 SHIM = r'''#!/bin/bash
 # sandbox stand-in for "sudo /usr/local/sbin/sd-elevate" (sandbox-fromtree.py --s50)
@@ -65,6 +72,28 @@ ARCH=%(tree)s/gplbld/sd-accarchive
 SDIDX=%(sys)s/bin/sdidx
 export SD_ACCT_ROOT=%(root)s
 verb=${1:-}
+if [[ $verb == runin-as ]]; then
+  # S.323: run.in run / debug as the account.  The real helper's checks, by hand (its --dry-run would ask for a Linux user per account, which
+  # a one-user sandbox does not have); then the ticket and a plain session of the account, as the same Linux user.
+  die() { printf 'sd-elevate: REFUSED - %%s\n' "$1" >&2; exit 2; }
+  acct=${2:-} path=${3:-} file=${4:-} prog=${5:-} mode=${6:-}
+  [[ $acct =~ ^[a-z0-9][a-z0-9._-]{0,63}$ && $acct != sdsys ]] || die "runin-as: '$acct' is not an account it runs"
+  [[ $file =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=,-]{0,63}$ ]] || die "runin-as: '$file' is not a plain file name"
+  [[ $prog =~ ^[A-Za-z0-9][A-Za-z0-9._$%%#\&+=,-]{0,63}$ ]] || die "runin-as: '$prog' is not a plain program name"
+  case $mode in run) v=RUN ;; debug) v=DEBUG ;; *) die "runin-as: the mode is run or debug, not '$mode'" ;; esac
+  real=$(realpath -e -- "$path" 2>/dev/null) || die "path '$path' does not exist"
+  root=$(realpath -e -- "$SD_ACCT_ROOT")
+  [[ $real == "$root/user_accounts/$acct" || $real == "$root/group_accounts/$acct" ]] || die "runin-as: '$real' is not the directory of the account '$acct'"
+  install -d -m 0700 %(tkdir)s || die "could not make %(tkdir)s"
+  tk=$(mktemp %(tkdir)s/t.XXXXXXXXXX) || die "could not make a ticket"
+  printf '%%s\n%%s\n' "$acct" "$v $file $prog" > "$tk"
+  cd -- "$real" || die "could not enter $real"
+  rc=0
+  # SD_SESSION marks a running SD (sd.c refuses to nest); the real helper's env -i clears it with the rest, this keeps SD_CONFIG for the sandbox
+  env -u SDTEST_ADMIN -u SD_SESSION SD_RUNIN_TICKET="$tk" %(sys)s/bin/sd "-A$acct" "$v $file $prog" || rc=$?
+  rm -f -- "$tk"
+  exit "$rc"
+fi
 if [[ $verb == backup-pack ]]; then
   bash "$REAL" --dry-run "$@" || exit $?
   shift
@@ -211,11 +240,17 @@ def main():
         ]
         for rel, old, new, label in patches:
             sbx.replace_once(os.path.join(tree, rel), old, new, "sandbox: " + label)
+        # S.323, in every sandbox (with or without --s50): run.in run / debug go to the shim's runin-as, never to this machine's own root helper,
+        #   and login's ticket directory is the sandbox's: two levels deep as login asks of /run/sd-runin, one per sandbox (its path's checksum)
+        tkdir = "/tmp/sdrt%d" % zlib.crc32(os.path.abspath(root).encode())
+        sbx.replace_once(os.path.join(tree, "sdsys", "gpl.bp", "login"), "field(rt.path, '/', 1, 3) = '/run/sd-runin'",
+                         "field(rt.path, '/', 1, 3) = '%s'" % tkdir, "sandbox: run.in's ticket directory")
+        shim = os.path.join(root, "elevate-shim")
+        with open(shim, "w") as f:
+            f.write(SHIM % {"tree": tree, "sys": sysd, "root": root, "tkdir": tkdir})
+        os.chmod(shim, 0o755)
+        sbx.replace_once(os.path.join(tree, "sdsys", "gpl.bp", "cproc"), RUNIN_AS, "bash " + shim + " runin-as", "sandbox: run.in runin-as -> shim")
         if a.s50:
-            shim = os.path.join(root, "elevate-shim")
-            with open(shim, "w") as f:
-                f.write(SHIM % {"tree": tree, "sys": sysd, "root": root})
-            os.chmod(shim, 0o755)
             n = 0
             gpl = os.path.join(tree, "sdsys", "gpl.bp")
             for name in sorted(os.listdir(gpl)):

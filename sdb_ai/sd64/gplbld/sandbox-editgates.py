@@ -22,6 +22,8 @@
 # 10 Nov 26 dm  S.193: every full-screen editor, CED included, is driven at 140 by 43.
 # 17 Nov 26 dm  S.62 P-1229: the objtrust section compiles zzint in an -internal session that starts in SDSYS and LOGTOs the account
 #               (sd refuses -internal with any account but SDSYS).
+# 03 Dec 26 dm  S.323 (S.319: the administrator's LOGTO is the account's session, flag off, so it compiles nothing $internal there): zzint is
+#               compiled in SDSYS and its object put into each account's bp.out on the disk; the control runs it in SDSYS and deletes its record.
 # END-HISTORY
 #
 # It uses sandbox-gates.py's way of making ordinary sessions in fixture accounts, by loading that file.  Every fixture account holds the
@@ -39,6 +41,7 @@
 import importlib.util
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -613,25 +616,31 @@ def objtrust_section():
         "   open 'voc' to v else crt 'ZI no voc' ; stop",
         "   write 'X' to v, 'zzintrec' on error crt 'ZI refused' ; stop",
         "   crt 'ZI wrote'", "end", ""])
+    # 3 Dec 26 (S.323; S.319, account-work-spec B1: after the administrator's LOGTO the session is the account's, flag off): the object is compiled $internal by
+    #   the administrator IN SDSYS and put into the account's bp.out on the disk - the question is load_object()'s trust in an object found in a file a user could
+    #   put one in, however it got there.  The control runs it in SDSYS, as the administrator, and removes the record it writes.
+    g.put(os.path.join(g.SYS, "bp", "zzint"), prog)
+    out = g.sd(g.SYS, ["BASIC bp zzint"], admin=True, internal=True)
+    sobj = os.path.join(g.SYS, "bp.out", "zzint")
+    row("zzint: an internal program is compiled by the administrator in SDSYS (its object in SDSYS's bp.out)",
+        g.has(out, r"^Compiled 1 program\(s\) with no errors") and os.path.isfile(sobj), repr(out[-4:]))
     for n in ("zzoff", "zzall"):
         build(n)
         voc = WANT[n][0]
         g.put(os.path.join(acct_path(n), "bp", "zzint"), prog)
-        # 17 Nov 26 (S.62 P-1229): "sd -internal -a<account>" is refused now (internal mode is for SDSYS only), so the administrator's
-        # internal session starts in SDSYS and LOGTOs the account, whose bp.out the compile then writes.
-        out = g.sd(g.SYS, ["LOGTO " + n, "BASIC bp zzint"], admin=True, internal=True)
-        row("%s: an internal program zzint is compiled by the administrator into the account's own bp.out (not the global catalogue)" % n,
-            g.has(out, r"^Compiled 1 program\(s\) with no errors"), repr(out[-4:]))
+        os.makedirs(os.path.join(acct_path(n), "bp.out"), exist_ok=True)
+        if os.path.isfile(sobj):
+            shutil.copyfile(sobj, os.path.join(acct_path(n), "bp.out", "zzint"))
+        row("%s: that internal object is put into the account's own bp.out on the disk (not the global catalogue)" % n,
+            os.path.isfile(os.path.join(acct_path(n), "bp.out", "zzint")), "")
         out = g.plain(n, ["RUN bp zzint"])
         ck, _ = checks(n)
         row("%s: run as the ordinary user, the VOC write is %s (the object's own internal bit is ignored)" % (n, "made" if voc else "refused"),
             g.has(out, r"^ZI wrote$") == voc and g.has(out, r"^ZI refused$") == (not voc) and ck.get("voc-zzintrec") == (1 if voc else 0),
             "out %r, record %r" % (out[-3:], ck.get("voc-zzintrec")))
-        if not voc:
-            out = g.sd(acct_path(n), ["RUN bp zzint"], admin=True, account=n)
-            ck, _ = checks(n)
-            row("%s: the same object run by the administrator writes (it is internal there: the control that the program does what it says)" % n,
-                g.has(out, r"^ZI wrote$") and ck.get("voc-zzintrec") == 1, "out %r, record %r" % (out[-3:], ck.get("voc-zzintrec")))
+    out = g.sd(g.SYS, ["RUN bp zzint", "DELETE VOC zzintrec"], admin=True)
+    row("zzint: the same object run by the administrator in SDSYS writes (it is internal there: the control that the program does what it says); the record is removed",
+        g.has(out, r"^ZI wrote$") and not g.has(out, r"^ZI refused$"), "out %r" % (out[-4:],))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
