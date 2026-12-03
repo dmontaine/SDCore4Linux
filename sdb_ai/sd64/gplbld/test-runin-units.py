@@ -23,6 +23,9 @@ Second part, the same day (R50, R51): LOGTO is refused during a run before it ch
 (by its register name) before check.q.hop.  _voc_ref is read as well.  --selftest --from=s213b runs that part's 10 mutants only.
 18 Nov 26 dm, S.62 (P-6632, R53-R58): a trigger on the account's VOC is refused before anything reads it; in the account, before ri.narrow, a path the command writes
 outside the account (K$PATH.IN) and a trigger on a file it opens are refused (14174, 14173).  --selftest --from=p6632 runs that sitting's mutants only.
+3 Dec 26 dm, S.322 (SD Core for Windows' T0900 points 3 and 4; R59-R61): the VOC trigger is asked before the names are looked up; ri.resolve.names refuses a
+data file or dictionary with a trigger (14173) before it reads a name from it; a command not on the list says 14201, which names run (11448 stays as Solo has
+it).  R62: a data file or dictionary outside the account is refused (14174) before ri.resolve.names opens it.  --selftest --from=t0900 runs these mutants only.
 
 ***AND THE CHECKS ARE THEMSELVES CHECKED.*** --selftest makes the changes that would plausibly break the verb and requires each to be CAUGHT.
 """
@@ -44,7 +47,7 @@ RMAP = os.path.join(HERE, "regress-map.txt")
 
 COMMANDS = ["basic", "catalog", "decatalog", "delete.catalog", "debug", "run", "compile.dict"]   # 3 Dec 26 (S.322): run, as the account (P2), with debug
 SWITCHES = ["K$SH", "K$OS.EXEC", "K$SD.ACCOUNTS", "K$NET", "K$SHARED.READ", "K$SHARED.WRITE"]
-NEW_MESSAGES = [14199, 11448, 11449, 11176, 11177, 11178, 11241, 11242]   # 3 Dec 26 (S.322): the usage is 14199 (11447 with run), 11447 left as Solo has it
+NEW_MESSAGES = [14199, 14201, 11449, 11176, 11177, 11178, 11241, 11242]   # 3 Dec 26 (S.322): the usage is 14199 (11447 with run), the list refusal 14201 (11448 with run); 11447 and 11448 left as Solo has them
 BASIC = os.path.join(SD64, "sdsys", "gpl.bp", "basic")
 PARSERH = os.path.join(SD64, "sdsys", "syscom", "parser.h")
 KW_NEWVOC = os.path.join(SD64, "sdsys", "newvoc", "no.catalog")
@@ -462,6 +465,28 @@ def checks(src, voc_text, newvoc_names, extra=None):
        and "names a path outside the account" in mt[14174]
        and not any(os.path.exists(os.path.join(SOLO_MESSAGES, str(n))) and open(os.path.join(SOLO_MESSAGES, str(n)), encoding="utf-8").read() != mt[n] for n in P6632_MESSAGES),
        "%r" % mt)
+
+    # 3 Dec 26, S.322 (SD Core for Windows' T0900 point 3): nothing of the account is read before its VOC's trigger is asked, and no name is read from a
+    #   data file (or dictionary) that has a trigger: the read would run the account's code with the administrator flag still on.
+    vt = src.find("   gosub ri.voc.trigger\n   if ri.why # '' then\n      display sysmsg(14173, 'voc'")
+    rn = src.find("gosub ri.resolve.names")       # the FIRST call, at any indent
+    ck("R59 the account's VOC trigger is asked (and refused) before ri.resolve.names reads that VOC", 0 < vt < rn, "voc.trigger at %d, resolve.names at %d" % (vt, rn))
+    rs = src[src.find("\nri.resolve.names:"):]
+    rs = rs[:rs.find("\nri.own.words:")]
+    ft = rs.find("if fileinfo(ri.rd.f, FL$TRIGGER) # '' then")
+    rv = rs.find("readv ri.x from ri.rd.f")
+    ck("R60 ri.resolve.names refuses a data file with a trigger (14173, returning) before its readv of a name",
+       0 < ft < rv and "ri.why = sysmsg(14173, ri.f1[1, 40], ri.acct)" in rs[ft:rv] and "return" in rs[ft:rv], "fileinfo at %d, readv at %d" % (ft, rv))
+    pi = rs.find("if not(kernel(K$PATH.IN, acc.rec : @fm : ri.dp)) then")
+    op = rs.find("openpath ri.dp to ri.rd.f")
+    ck("R62 ri.resolve.names refuses a data file or dictionary outside the account (14174, returning) before it opens it (the stock voc's dictionary is SDSYS's)",
+       0 < pi < op and "ri.why = sysmsg(14174," in rs[pi:op] and "return" in rs[pi:op], "path test at %d, openpath at %d" % (pi, op))
+    m14201 = (extra or {}).get("msg14201")
+    if m14201 is None:
+        mp = os.path.join(MESSAGES, "14201")
+        m14201 = open(mp, encoding="utf-8").read() if os.path.isfile(mp) else ""
+    ck("R61 a command not on run.in's list says 14201, which names run with the others, and 11448 is no longer cited",
+       "display sysmsg(14201, ri.cmd[1, 40])" in src and "sysmsg(11448" not in src and ", run, debug and compile.dict)" in m14201, repr(m14201))
     return out
 
 
@@ -496,7 +521,7 @@ def load():
     for key, path in (("basic", BASIC), ("parser.h", PARSERH), ("kw.newvoc", KW_NEWVOC), ("kw.template", KW_TEMPLATE), ("op_array.c", OPARRAY), ("bcomp", BCOMP), ("_voc_ref", VOCREF)):
         with open(path, encoding="utf-8", errors="replace") as f:
             extra[key] = f.read()
-    for num in S213_MESSAGES + P6632_MESSAGES:
+    for num in S213_MESSAGES + P6632_MESSAGES + [14201]:
         mp = os.path.join(MESSAGES, str(num))
         if os.path.isfile(mp):
             with open(mp, encoding="utf-8") as f:
@@ -647,6 +672,19 @@ MUTANTS += [
     ("message 14173 does not say trigger", "msg14173", "has a trigger", "has a feature"),
     ("message 14174 does not name the account", "msg14174", " in account %2", ""),
 ]
+M_T0900 = len(MUTANTS)                # 3 Dec 26, S.322 (Windows' T0900 points 3 and 4, R59-R61); --selftest --from=t0900
+MUTANTS += [
+    ("the names are looked up before the VOC trigger is asked", "cproc",
+     "   gosub ri.voc.trigger\n   if ri.why # '' then\n      display sysmsg(14173, 'voc'",
+     "   gosub ri.resolve.names\n   gosub ri.voc.trigger\n   if ri.why # '' then\n      display sysmsg(14173, 'voc'"),
+    ("a data file with a trigger is read for a name", "cproc", "      if fileinfo(ri.rd.f, FL$TRIGGER) # '' then", "      if 0 then"),
+    ("the trigger refusal falls through to the read", "cproc",
+     "         ri.rs.reason = 'a trigger on a file the command opens' ; ri.rs.file = ' file=' : ri.f1[1, 40]\n         return\n",
+     "         ri.rs.reason = 'a trigger on a file the command opens' ; ri.rs.file = ' file=' : ri.f1[1, 40]\n"),
+    ("the list refusal says 11448 again", "cproc", "display sysmsg(14201, ri.cmd[1, 40])", "display sysmsg(11448, ri.cmd[1, 40])"),
+    ("14201 does not name run", "msg14201", ", run, debug", ", debug"),
+    ("a file outside the account is opened for a name", "cproc", "   if not(kernel(K$PATH.IN, acc.rec : @fm : ri.dp)) then", "   if 0 then"),
+]
 
 
 def selftest():
@@ -659,7 +697,7 @@ def selftest():
     start = 0
     for a in sys.argv[1:]:
         if a.startswith("--from="):
-            start = {"--from=s213": M_S213, "--from=s213b": M_S213B, "--from=p6632": M_P6632}.get(a) or int(a.split("=", 1)[1])
+            start = {"--from=s213": M_S213, "--from=s213b": M_S213B, "--from=p6632": M_P6632, "--from=t0900": M_T0900}.get(a) or int(a.split("=", 1)[1])
     if start:
         print("selftest: mutants from index %d on (%d of %d)" % (start, len(MUTANTS) - start, len(MUTANTS)))
     for name, kind, old, new in MUTANTS[start:]:

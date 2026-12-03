@@ -32,7 +32,9 @@ After LC2.0-0 - in progress
                            looked up as typed, then in lower case, then in upper case.
              Does NOT    - Give the program anything of the administrator's: it has the account's rights only.  It
                            does not run in a suspended account (the account's own sign-on refuses it).  A name with a
-                           space, a quote or a control character is still refused.
+                           space, a quote or a control character is still refused.  It reads nothing from a file
+                           that has a trigger to look a name up: the account's VOC, or the file named, with a
+                           trigger is refused first, so no trigger of the account runs in the administrator's session.
 
 2 Dec 26  WHAT SDSYS MAKES INSIDE AN ACCOUNT BELONGS TO THAT ACCOUNT.
 

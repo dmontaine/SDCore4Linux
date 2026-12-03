@@ -18,6 +18,10 @@
 * 
 * 
 * START-HISTORY:
+* 03 Dec 26 dm S.322 (SD Core for Windows' T0900 points 3 and 4): run.in asks for a trigger on the account's VOC before it looks the names up, and
+*              refuses a data file or dictionary with a trigger (14173) before it reads a name from it; a command not on run.in's list says 14201,
+*              which names run (11448 is kept as Solo has it).  A data file or dictionary outside the account is refused (14174) before it is opened
+*              to look a name up (the stock voc's dictionary is SDSYS's voc.dic).
 * 03 Dec 26 dm S.322 (account-work-spec P2): run.in run, and run.in debug, start the program in a process of its own as the account's OS identity
 *              (sd-elevate runin-as); this session does not enter the account for them.  Message 14198 when it ends with a status.
 * 02 Dec 26 dm S.319 (account-work-spec B1, P1; Windows leads): LOGTO is the entered account.  The administrator flag is off outside SDSYS; the mark
@@ -3504,7 +3508,7 @@ int.runin:
          ri.n.names = 2
    end case
    if ri.n.names = 0 then
-      display sysmsg(11448, ri.cmd[1, 40])   ;* %1 is not a command run.in runs
+      display sysmsg(14201, ri.cmd[1, 40])   ;* %1 is not a command run.in runs (3 Dec 26: 14201 names run; 11448 is kept as Solo has it)
       void kernel(K$AUDIT, 'run.in refused account=' : ri.acct[1, 40] : ' reason=command not on the list')
       unwinding = 2
       return
@@ -3577,25 +3581,27 @@ int.runin:
    end
    acc.rec = parse.pathname.tokens(acc.record<ACC$PATH>)
 
-* 3 Dec 26 dm - S.322: the two names, as ids that exist in the account (the VOC entry of the file, then the record), exactly as typed, then lower
-*   case, then upper case, as SET.FILE looks a name up; the id found is the one used from here on, in ri.rest and in ri.sentence.
-   if ri.n.names >= 2 then
-      gosub ri.resolve.names
-      if ri.why # '' then
-         display ri.why
-         void kernel(K$AUDIT, 'run.in refused account=' : ri.acct : ' reason=a name that is not in the account')
-         unwinding = 2
-         return
-      end
-   end
-
-* 18 Nov 26 dm - S.62 (P-6632): a trigger on the account's VOC is refused before anything reads that VOC (ri.own.words reads it, and the flag is still on)
+* 18 Nov 26 dm - S.62 (P-6632): a trigger on the account's VOC is refused before anything reads that VOC (ri.resolve.names and ri.own.words read it, and
+*   the flag is still on).  3 Dec 26 (SD Core for Windows' T0900 point 3): asked FIRST, before the names are looked up.
    gosub ri.voc.trigger
    if ri.why # '' then
       display sysmsg(14173, 'voc', ri.acct)   ;* run.in: %1 in account %2 has a trigger; nothing was run
       void kernel(K$AUDIT, 'run.in refused account=' : ri.acct : ' file=voc reason=' : ri.why)
       unwinding = 2
       return
+   end
+
+* 3 Dec 26 dm - S.322: the two names, as ids that exist in the account (the VOC entry of the file, then the record), exactly as typed, then lower
+*   case, then upper case, as SET.FILE looks a name up; the id found is the one used from here on, in ri.rest and in ri.sentence.  A data file (or
+*   dictionary) with a trigger is refused before a name is read from it (14173): the read would run the account's code with the flag on.
+   if ri.n.names >= 2 then
+      gosub ri.resolve.names
+      if ri.why # '' then
+         display ri.why
+         void kernel(K$AUDIT, 'run.in refused account=' : ri.acct : ri.rs.file : ' reason=' : ri.rs.reason)
+         unwinding = 2
+         return
+      end
    end
 
 * 11 Nov 26 dm - S.213: the command word and the option words are SD's own in that account's VOC, or nothing is run.  Asked before anything is kept or changed.
@@ -3763,7 +3769,7 @@ ri.id.word:
 *   the refusal, shown by the caller); on success the names in ri.rest and ri.sentence are the ids found.  The file is a VOC entry (an F pointer); the second name is a
 *   record of its data part, or, for compile.dict, of its dictionary.
 ri.resolve.names:
-   ri.why = ''
+   ri.why = '' ; ri.rs.reason = 'a name that is not in the account' ; ri.rs.file = ''
    ri.n1 = field(ri.raw, ' ', 3) ; ri.n2 = field(ri.raw, ' ', 4)
    openpath acc.rec : @ds : 'voc' to ri.rv.f else
       ri.why = sysmsg(11176, ri.n1[1, 40], ri.acct)   ;* %1 is not a file in account %2
@@ -3783,8 +3789,21 @@ ri.resolve.names:
    ri.dp = (if ri.cmd = 'compile.dict' then ri.vr<3> else ri.vr<2>)
    if ri.dp[1, 1] = '@' then ri.dp = parse.pathname.tokens(ri.dp)
    if ri.dp[1, 1] # @ds then ri.dp = acc.rec : @ds : ri.dp
+*  3 Dec 26: a file (or dictionary) outside the account is not opened or read to look a name up (14174): the stock voc's dictionary is SDSYS's voc.dic
+   if not(kernel(K$PATH.IN, acc.rec : @fm : ri.dp)) then
+      ri.rs.file = ' file=' : (if ri.cmd = 'compile.dict' then 'dict ' else '') : ri.f1[1, 40]
+      ri.why = sysmsg(14174, trim(ri.rs.file[7, 99]), ri.acct)   ;* run.in: %1 in account %2 names a path outside the account; nothing was run
+      ri.rs.reason = 'a path outside the account'
+      return
+   end
    ri.f2 = ''
    openpath ri.dp to ri.rd.f then
+      if fileinfo(ri.rd.f, FL$TRIGGER) # '' then    ;* opening loads a trigger and does not run it; a read would
+         close ri.rd.f
+         ri.why = sysmsg(14173, ri.f1[1, 40], ri.acct)   ;* run.in: %1 in account %2 has a trigger; nothing was run
+         ri.rs.reason = 'a trigger on a file the command opens' ; ri.rs.file = ' file=' : ri.f1[1, 40]
+         return
+      end
       for each ri.try in ri.n2 : @fm : downcase(ri.n2) : @fm : upcase(ri.n2)
          if ri.f2 = '' then
             readv ri.x from ri.rd.f, ri.try, 0 then ri.f2 = ri.try

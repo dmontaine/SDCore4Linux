@@ -24,6 +24,10 @@
 #               the plant bites in a plain session, the disk as the evidence, and T6 an absolute pointer inside the account that still compiles.
 #               Mutants no-path-check (T2-T5), no-trigger-check (T1), no-voc-trigger (T7b).  The suite is not rerunnable on a used sandbox (section H makes
 #               its fixture directories without exist_ok): each mutant needs a fresh --build.
+# 3 Dec 26 dm   S.322 (SD Core for Windows' T0900 point 3): T1d, run.in run refuses tbp (a trigger) before a name is read from it; the mutant
+#               no-trigger-check now removes that first test (ri.resolve.names), which is where T1's file is refused.  B6-name: a$b, a:b and a|b
+#               are record ids under the names rule (6e549956), so they are refused with 14200, not as words.  T5 holds again: the dictionary of
+#               voc (SDSYS's voc.dic) is refused (14174) before ri.resolve.names opens it.
 # 3 Dec 26 dm   S.319 (account-work-spec B1; owner 2 Dec: after LOGTO the session is exactly the entered account): the administrator's LOGTO no longer keeps the flag or
 #               SDSYS's edit gates.  The setup and the controls that worked "as the administrator after LOGTO" now run through in_account(): the account's three edit
 #               gates opened in its register record for that one session and the record put back byte for byte after it, so each control is the ACCOUNT's own
@@ -81,7 +85,7 @@ MUTANTS = {
     "qptr-any-account": ("_voc_ref", "                  if not(q.registered and downcase(q.named) = ri.account) then", "                  if 0 then"),
     # 18 Nov 26, S.62 (P-6632), section T
     "no-path-check": ("cproc", "      if not(kernel(K$PATH.IN, account.path : @fm : ri.q)) then\n", "      if 0 then\n"),
-    "no-trigger-check": ("cproc", "   ri.why = 'a trigger on a file the command opens'\n   return\n", "   return\n"),
+    "no-trigger-check": ("cproc", "      if fileinfo(ri.rd.f, FL$TRIGGER) # '' then", "      if 0 then"),   # 3 Dec 26: T1's file is now refused here, first
     "no-voc-trigger": ("cproc", "   gosub ri.voc.trigger\n   if ri.why # '' then\n", "   ri.why = ''\n   if ri.why # '' then\n"),
 }
 
@@ -305,10 +309,17 @@ def main():
         out, w, p = run(["RUN.IN %s basic bp zzprog" % acct])
         row("B6-account %r: a path, a dot name or a slash is not an account name" % acct,
             sg.has(out, r"cannot be given to a command by run\.in") and not sg.has(out, r"Compiled") and w == base_where, "output %r" % (out,))
-    for nm in ("a'b", 'a"b', "a$b", "-x", ".x", "local", "no.query", "no.catalog", "debugging", "a:b", "a|b", "a`b"):
+    for nm in ("a'b", 'a"b', "-x", ".x", "local", "no.query", "no.catalog", "debugging", "a`b"):
         out, w, p = run(["RUN.IN zzoff basic bp %s" % nm])
         row("B6-name %r: not a name the verb gives to a command" % nm,
             sg.has(out, r"cannot be given to a command by run\.in") and not sg.has(out, r"Compiled") and w == base_where, "output %r" % (out,))
+    # 3 Dec 26 (S.322, the names rule agreed with SD Core for Windows, its T2010): a $, a colon or a bar may be in a record id, so these are names; each is
+    #   looked up in the account and, not being there, refused with 14200 before anything runs
+    for nm in ("a$b", "a:b", "a|b"):
+        out, w, p = run(["RUN.IN zzoff basic bp %s" % nm])
+        row("B6-name %r: a record id, not in zzoff's bp, so refused (14200) and nothing compiled" % nm,
+            sg.has(out, r"^run\.in: %s is not in bp in account zzoff; nothing was run" % re.escape(nm)) and not sg.has(out, r"Compiled") and w == base_where,
+            "output %r" % (out,))
     for cmd in ("basic bp zzprog local", "catalog bp zzprog debugging", "basic bp zzprog debugging debugging", "decatalog zzprog local", "debug bp zzprog no.query",
                 "basic bp zzprog global", "basic bp zzprog no.catalog", "catalog bp zzprog no.catalog"):
         out, w, p = run(["RUN.IN zzoff " + cmd])
@@ -718,6 +729,14 @@ def main():
     row("T1c: ... audited (run.in refused account=zzoff file=tbp reason=a trigger on a file the command opens)",
         bool(audit_has(r"run\.in refused account=zzoff file=tbp reason=a trigger on a file the command opens$")))
     back(w, p, "T1")
+    # 3 Dec 26 (SD Core for Windows' T0900 point 3): run, which never enters the account here, is refused the same way, before a name is read from tbp
+    clear_sent()
+    n_begin = len(audit_has(r"\brun\.in begin account="))
+    out, w, p = run(["RUN.IN zzoff run tbp zztp"])
+    row("T1d: RUN.IN run refuses the program file with a trigger before reading the name from it (14173); the trigger did not run, no begin line",
+        sg.has(out, r"^run\.in: tbp in account zzoff has a trigger; nothing was run") and not sent("zzoff", "trg")
+        and len(audit_has(r"\brun\.in begin account=")) == n_begin, "output %r" % (out,))
+    back(w, p, "T1d")
 
     # T2: the private catalogue is another account's directory
     out, w, p = run(["RUN.IN zzoff basic bp zzprog"])

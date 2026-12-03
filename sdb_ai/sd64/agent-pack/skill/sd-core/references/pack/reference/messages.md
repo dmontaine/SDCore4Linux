@@ -4983,8 +4983,6 @@ run.in account command name ...; the commands are basic, catalog, decatalog, del
 %1 is not a command run.in runs (it runs basic, catalog, decatalog, delete.catalog, debug and compile.dict)
 ```
 
-cited by: `cproc`
-
 ### msg:11449
 > kind=message tier=reference since=- src=sdsys/messages/11449:1#8bf50d4e
 
@@ -11234,6 +11232,15 @@ Error %d writing sequential file EOF
 
 ```
 run.in: %1 is not in %2 in account %3; nothing was run
+```
+
+cited by: `cproc`
+
+### msg:14201
+> kind=message tier=reference since=- src=sdsys/messages/14201:1#9cb0804d
+
+```
+%1 is not a command run.in runs (it runs basic, catalog, decatalog, delete.catalog, run, debug and compile.dict)
 ```
 
 cited by: `cproc`
