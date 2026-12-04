@@ -92,7 +92,7 @@
   },
   "sys.releases": {
    "chunks": 1,
-   "sha256": "d5a4184f385b77b30e3e9fe0645df8b6840e0e9056a229d0b85eaf58906c923e"
+   "sha256": "98fd03979dafc0d833d5410618c00390f118736c15ecdb659a8ef53235578ae2"
   },
   "sys.syntax": {
    "chunks": 1,
@@ -150,7 +150,7 @@
    "words": 569
   },
   "index.json": {
-   "sha256": "b947b0ff0715ef9fe29fff4bce53ba1bac2e5c7824fcff1e38950bc53bca2b62"
+   "sha256": "b4ed801a92799bc5fcabbb6158132b16af1da4c8a6bf9762945bc419cdac31ed"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -184,8 +184,8 @@
   },
   "reference/system.md": {
    "chunks": 107,
-   "sha256": "5d0c5ea49e205a8e1acfd662063941e9f4e3a1244076e57bc8528bf0bdb21d5a",
-   "words": 3448
+   "sha256": "c91788d383ab04eb9de469d0315a30dc571c3754951de71539f32f4a8ec1dcca",
+   "words": 3449
   },
   "reference/tcl-keywords.md": {
    "chunks": 214,
@@ -206,6 +206,6 @@
  "product": "SD Core for Linux",
  "regenerate": "python3 agent-pack/mkpack.py --write",
  "release_record": "LC2.0-0",
- "rev_stamp": "LC2.0-0",
+ "rev_stamp": "LC2.0-1",
  "since_rule": "the oldest changelog section whose entry titles name the item; only names that cannot be plain English count; '-' = not found"
 }
