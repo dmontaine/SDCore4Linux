@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """test-delprogram-units.py - deleting a program takes its compiled code, its catalogue entries and its VOC entry (S.339; Windows' 456)
 
+04 Dec 26 - S.341: D3 holds the blanked local entry, and a mutant takes it out.
 03 Dec 26 - New, from SD Core for Windows' file of the same name (Windows first), in Linux's form: paths with '/', compared as written,
 and the object under the program's name in lower case, as BASIC writes it.  The owner, 3 Dec 2026: "deleting a program should always
 delete the catalog entry and compiled code", "and the voc entry if there is one"; private: the entry of its name; global: "the admin
@@ -12,8 +13,9 @@ SD Core for Linux and SD Core Solo for Linux (DELETE, gpl.bp/delete; the master 
       each names; it runs once, after the file is opened (and, in Core, after edit_guard)
   D2  prog.check runs before the source is deleted and refuses anyone but the administrator a program in the global catalogue under its
       name (13052), giving the lock back and deleting nothing
-  D3  prog.clean runs only after the source was deleted: the object (13051), every local entry naming that object (3040), the private
-      entry of its name (3042), the global one only for the administrator (3038), then unload.object
+  D3  prog.clean runs only after the source was deleted: the object (13051), every local entry naming that object (3040) and then
+      blanked so a second record of the same object does not report it again (S.341, as Windows), the private entry of its name (3042),
+      the global one only for the administrator (3038), then unload.object
   D4  DELETE ... ALL on a program file goes through delete.record, so nothing is skipped
   D5  13051 and 13052 are Linux's allocated texts, word for word
 
@@ -82,6 +84,7 @@ def checks(s):
     ck("D3 prog.clean only after the source went: object (13051), local entries naming it (3040), private (3042), global only for the administrator (3038), unload.object",
        "if rec.gone and prog.file then gosub prog.clean" in drec and "rec.gone = @false" in drec and drec.find("delete file, record.name") < drec.find("gosub prog.clean")
        and "display sysmsg(13051, record.name, obj.path)" in clean and "if loc.objs<li> = ob.path then" in clean and "display sysmsg(3040, loc.ids<li>)" in clean
+       and "loc.objs<li> = ''" in clean[clean.find("display sysmsg(3040"):]          # S.341: a matched entry is never matched again
        and "readv ox from obj.f, cn, 0 then" in clean and "ob.path = ob.path : '/' : cn" in clean
        and "display sysmsg(3042, cn)" in clean and "if gcat.open and is.admin then" in clean and "display sysmsg(3038, cn)" in clean
        and "if cat.gone then unload.object" in clean)
@@ -100,6 +103,7 @@ MUTANTS = [
     ("the check comes after the delete", "delete", "            gosub prog.check\n", ""),
     ("the object is not deleted", "delete", "         display sysmsg(13051, record.name, obj.path) ;* xx: its compiled program in xx was deleted too\n", ""),
     ("a local entry is matched by anything", "delete", "         if loc.objs<li> = ob.path then", "         if 1 then"),
+    ("a matched local entry can be matched again (S.341)", "delete", "            loc.objs<li> = ''", "            null"),
     ("a user's delete removes the global entry", "delete", "   if gcat.open and is.admin then", "   if gcat.open then"),
     ("a failed delete still cleans", "delete", "         if rec.gone and prog.file then gosub prog.clean", "         if prog.file then gosub prog.clean"),
     ("ALL skips the cleanup", "delete", "            if prog.file then\n               gosub delete.record\n            end else", "            if 0 then\n               gosub delete.record\n            end else"),

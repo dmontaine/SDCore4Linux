@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 4 Dec 26 dm   S.341 (Windows' b98712d8, as its prog.clean): a matched local entry's object path is blanked (loc.objs<li> = ''), so a second
+*               record of the same object in one DELETE (prog and PROG in one file) does not say 3040 again for an entry already gone.
 * 3 Dec 26 dm   S.339 (Windows' RELEASE_1.1 456, Windows first): a program's record takes its compiled program, its local catalogue VOC entries, its private
 *               catalogue entry and (the administrator only) its global one; anyone else is refused a globally catalogued program (13052).  ALL on a
 *               program file goes through delete.record for the same reason.
@@ -332,7 +334,8 @@ prog.clean:
          if loc.objs<li> = ob.path then
             delete @voc, loc.ids<li>
             display sysmsg(3040, loc.ids<li>) ;* xx deleted from the local catalogue
-            cat.gone = @true             ;* each entry is visited once, so the lists are not trimmed (delete() as a function warns in the bootstrap compile)
+            cat.gone = @true
+            loc.objs<li> = ''            ;* never matched again: a second record of the same object (prog and PROG) must not say 3040 twice (S.341, as Windows)
          end
       next li
    end
