@@ -18,6 +18,9 @@
 * 
 * 
 * START-HISTORY:
+* 5 Dec 26 dm  dbg.themed is set false at the entry: exit.debug's theme.out read it unassigned ("Unassigned variable DBG.THEMED") when the stop
+*               was left before any theme.in - the IDE's run-on to the first mark, a WATCH whose condition is not met, and allocate.new.program's
+*               "return to exit.debug" (source not found).  Reported by SD Core for Windows (its 5e0868d3); same code here.
 * 3 Dec 26 dm  S.327: in the session run.in debug starts as the account, ibk.sync also writes the lines that have a breakpoint to ibk.back (idebrk.h),
 *               which run.in reads back in the administrator's session; the IDE's own process leaves ibk.back empty.
 * 14 Nov 26 dm  Compiler warnings: removed the three unused assignments to var.flags; kept au.pos (LOCATE needs its SETTING variable); removed
@@ -120,6 +123,7 @@ $define GUTTER.W               2       ;* the source's gutter: a mark (* a break
    *   to be shown (after the IDE's hand-over and a conditional WATCH may have sent the program straight on).
    alt.on = @false
    main.on = @false
+   dbg.themed = @false                          ;* 5 Dec 26: exit.debug's theme.out reads it, and three paths reach exit.debug before any theme.in
    if ibk.mode + 0 = IBK.K.ARMED then debug.initialised = @false     ;* 2 Nov 26 (S.98 H2): CPROC does this before each command; an IDE session never passes through it, and a run-on in the 2nd run of a session ran to the end
    if not(debug.initialised) then gosub initialise
 

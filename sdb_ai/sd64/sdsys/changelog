@@ -1,6 +1,17 @@
 LC2.0-1 - released 4 Dec 2026
 -----------------------------
 
+5 Dec 26  THE DEBUGGER NO LONGER STOPS WITH "UNASSIGNED VARIABLE DBG.THEMED".
+
+             What        - On a full-screen terminal, a debugger stop that was left before its screen was drawn
+                           ended in that error: the IDE's run (F7) going on to the first mark, a WATCH whose
+                           condition is not met, and a program whose source is not found.  The stop now goes on
+                           as intended.
+             Why         - The flag the exit reads was set only when the screen was drawn.  Found by SD Core for
+                           Windows (the same code), fixed there first.
+             Does NOT    - Change what the debugger shows or does at any stop it draws.  Not yet seen on an
+                           install.
+
 3 Dec 26  DELETING A PROGRAM DELETES ITS COMPILED CODE AND CATALOG ENTRIES TOO.
 
              What        - DELETE of a record in a program file (bp, *.bp, or one with a .out file beside it), and
